@@ -1,0 +1,12 @@
+[simulation]
+seed = 42
+players = 5000
+trials = 100
+hit_window_ms = 50
+
+[training]
+seed = 42
+batch_size = 256
+learning_rate = 0.003
+epochs = 150
+patience = 20

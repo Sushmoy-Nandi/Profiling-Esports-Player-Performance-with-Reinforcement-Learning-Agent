@@ -10,5 +10,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["numpy", "torch"]
 
+[project.optional-dependencies]
+eda = ["pandas", "matplotlib", "jupyterlab"]
+
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -6,11 +6,18 @@ __pycache__/
 /build/
 /dist/
 
+/data/raw/
 /data/synthetic/*
 !/data/synthetic/.gitkeep
 /artifacts/checkpoints/*
 !/artifacts/checkpoints/.gitkeep
+!/artifacts/checkpoints/timing_mlps.pt
 /artifacts/metrics/*
 !/artifacts/metrics/.gitkeep
+!/artifacts/metrics/parameter_recovery.csv
+!/artifacts/metrics/robustness.csv
+!/artifacts/metrics/human_vs_simulated.csv
 /artifacts/figures/*
 !/artifacts/figures/.gitkeep
+!/artifacts/figures/same_score_different_players.png
+!/artifacts/figures/error_vs_trial_count.png
