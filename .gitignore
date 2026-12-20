@@ -47,3 +47,14 @@ __pycache__/
 !/artifacts/metrics/rl_transfer_summary.csv
 !/artifacts/figures/rl_transfer.png
 !/artifacts/figures/rl_transfer_comparison.png
+!/artifacts/metrics/rl_confusion_matrix.csv
+!/artifacts/metrics/rl_failure_cases.csv
+!/artifacts/metrics/rl_sensitivity.csv
+!/artifacts/figures/rl_confusion_matrix.png
+!/artifacts/figures/rl_sensitivity.png
+!/artifacts/metrics/calibration_summary.csv
+!/artifacts/metrics/calibration_runs.csv
+!/artifacts/metrics/abc_posterior.csv
+!/artifacts/figures/calibration_effects.png
+!/artifacts/figures/calibration_ambiguity.png
+!/artifacts/figures/calibration_posterior.png

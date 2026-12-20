@@ -18,7 +18,8 @@ from esports_profiling.features import timing_features
 from esports_profiling.model import input_tensor
 from esports_profiling.simulate import BIAS_RANGE_MS, SD_RANGE_MS
 from esports_profiling.train import CHECKPOINT
-from esports_profiling.rl.dashboard import render_rl
+from esports_profiling.rl.dashboard import load_results, render_profiles, render_policy, render_methods
+from esports_profiling.rl.experiments_ui import render_failures, render_calibration
 
 TRIALS = 100
 WINDOW = 50
@@ -59,20 +60,46 @@ def histogram(counts, color, edges, max_count):
     return (zone + bars + beat).properties(height=170).configure_view(stroke=None)
 
 
-st.set_page_config(page_title="Same score, different players", layout="wide")
-st.html("""
-<style>
-    .stMainBlockContainer {max-width: 1120px; padding-top: 3.6rem;}
-    h1 {letter-spacing: -0.045em;}
-    .player {display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;}
-    .player strong {font-size: 1.25rem;}
-    .player b {font-size: 1.85rem; letter-spacing: -0.04em; margin-left: auto;}
-    .player span {font-size: .91rem; color: #42596A;}
-</style>
+st.set_page_config(page_title="Timing Lab · Same score, different players", layout="wide")
+st.html(ROOT / "app/style.css")
+repo = "https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent"
+artifacts = ROOT / "artifacts"
+results, actions, summary, runs = load_results(artifacts)
+timing = runs[runs.method == "timing"]
+st.html(f"""
+<div class="mast">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    Timing Lab<small>Simulated player study</small>
+  </div>
+  <div class="external">
+    <a href="{repo}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <a href="https://two-lane-timing-pilot.vercel.app/" target="_blank" rel="noopener noreferrer">
+      Play game</a>
+  </div>
+</div>
+<div class="banner">
+  <div><h1>Same score, different players<span>.</span></h1>
+    <p>Can timing reveal which game change helps each player?</p></div>
+  <div class="numbers">
+    <div><strong>{timing.profile.nunique()}</strong><small>Test profiles</small></div>
+    <div><strong>{len(timing):,}</strong><small>Test runs</small></div>
+    <div title="Timing model, 2 pp tie threshold"><strong>{timing.agreement_pct.mean():.2f}%</strong><small>Agreement · 2 pp</small></div>
+  </div>
+</div>
 """)
-st.title("Same score, different players", anchor=False)
-timing_tab, rl_tab = st.tabs(["Timing simulator", "RL profiles"])
+profiles_tab, policy_tab, errors_tab, calibration_tab, timing_tab, methods_tab = st.tabs(
+    ["Player profiles", "RL policy", "Failure analysis", "Calibration", "Timing simulator", "Methods"])
+with profiles_tab:
+    selected = render_profiles(results)
+with policy_tab:
+    render_policy(actions, selected)
+with errors_tab:
+    render_failures(runs, artifacts / "metrics")
+with calibration_tab:
+    render_calibration(artifacts / "metrics")
 with timing_tab:
+    st.subheader("Two ways to miss the beat", anchor=False)
     st.write("Adjust each player’s timing. A tap scores a hit within 50 ms of the beat in either direction.")
     st.caption("100 simulated taps per player · Negative bias means early taps · Higher variability means less consistent timing")
 
@@ -107,10 +134,10 @@ with timing_tab:
 
     note, reset = st.columns([4, 1], vertical_alignment="center")
     note.caption("The shaded region marks the hit window. The dashed line marks the beat.")
-    reset.button("Reset players", on_click=reset_players, width="stretch")
+    reset.button("Reset players", key="reset", on_click=reset_players, width="stretch")
 
     st.subheader("What can the model recover?", anchor=False)
-    choice = st.radio("Data available to each estimator", list(INPUTS), index=2, horizontal=True)
+    choice = st.radio("Data available to each estimator", list(INPUTS), index=2, horizontal=True, key="timing_input")
     key = INPUTS[choice]
     if key == "offsets_ms":
         baseline = fit_offsets(offsets)
@@ -130,8 +157,8 @@ with timing_tab:
     st.dataframe(table.round(1), hide_index=True, width="stretch")
     st.caption("Estimates use a single simulated run. The research results cover 500 held-out players.")
 
-with rl_tab:
-    render_rl(ROOT / "artifacts")
+with methods_tab:
+    render_methods(summary, repo)
 
-st.link_button("View methods and test results on GitHub",
-               "https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent")
+st.divider()
+st.caption(f"Timing Lab · Independent simulation study by Sushmoy Nandi · [Source and results]({repo})")

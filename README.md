@@ -4,7 +4,7 @@ Two players hit 69 of 100 notes. Would they both benefit more from seeing the ne
 
 [**Try the Streamlit demo**](https://same-score-different-players.streamlit.app/) · [**Play the two-lane task**](https://two-lane-timing-pilot.vercel.app/) · [**Explore the notebooks**](notebooks/) · [**Browse all project links**](LINKS.md)
 
-In the demo, open **RL profiles** and switch from **Score only** to **Timing and error types**. With score alone, both simulated players get identical forecasts. With timing data, the model predicts different benefits for each player. In fresh trials, player 100 benefited more from an earlier cue, while player 106 had a near tie.
+In **Player profiles**, switch from **Score only** to **Timing and error types**. With score alone, both simulated players get identical forecasts. With timing data, the model predicts different benefits for each player. In fresh trials, player 100 benefited more from an earlier cue, while player 106 had a near tie.
 
 The profiler predicted the larger benefit or a tie in **78.54%** of held-out Q-learning runs. Score alone achieved **41.25%**. The agents practiced both conditions. These results describe simulated gameplay. Human validation is pending.
 
@@ -12,7 +12,9 @@ The profiler predicted the larger benefit or a tie in **78.54%** of held-out Q-l
 | --- | --- |
 | When does a player commit to a lane? | [Learned and optimal policies](artifacts/figures/rl_policy_heatmap.png) · [Q-learning experiment](notebooks/04_rl_policy.ipynb) |
 | Can timing reveal cue reliability and motor variability? | [Profile recovery](notebooks/05_bound_recovery.ipynb) · [Test errors](artifacts/metrics/bound_recovery.csv) |
+| Would dedicated calibration notes help separate these parameters? | [Calibration experiment](notebooks/09_parameter_identifiability.ipynb) · [Uncertainty heatmaps](artifacts/figures/calibration_ambiguity.png) · [Joint ABC posterior](artifacts/figures/calibration_posterior.png) |
 | Which change helps each player more? | [Held-out predictions](notebooks/06_transfer.ipynb) · [Predicted and observed gains](artifacts/figures/rl_transfer.png) |
+| When does a forecast cost the player points? | [Failure analysis](notebooks/08_failure_analysis.ipynb) · [Confusion matrix](artifacts/figures/rl_confusion_matrix.png) · [Threshold sensitivity](artifacts/figures/rl_sensitivity.png) |
 
 [Run locally](#run-the-demo) · [Timing results](#held-out-results) · [Pilot protocol](pilot/README.md#protocol) · [Participant information](https://two-lane-timing-pilot.vercel.app/research-information)
 
@@ -39,7 +41,11 @@ python -m streamlit run app/demo.py
 
 In **Timing simulator**, each player gets 100 simulated taps with a fixed random seed. The sliders change the distribution of those taps. A negative bias means early taps. Variability is the standard deviation of tap offsets.
 
-**RL profiles** reads offline results from Steps 7–9. It compares matched runs from the first seed and first run of each test profile. The default pair has the closest shared score to the median. Change the profiler input to compare the raw MLP estimates and separate ABC intervals, then select a task condition to see each player's learned actions. The policy plots are fixed for those players. The profiler input only changes the estimates and forecasts. The app runs without training, raw data or participant logs.
+**Player profiles** compares matched runs from the first seed and first run of each test profile. The default pair has the closest shared score to the median. Change the profiler input to compare raw MLP estimates and separate ABC intervals. In **RL policy**, select a task condition to see the same players' learned actions. The profiler input only changes estimates and forecasts.
+
+**Failure analysis** recomputes the confusion matrix, individual disagreements and regret for either model at thresholds from 0 to 4 pp. Switch the chart to **Cost by type** to inspect the consequences of each error. The headline always reports timing-based agreement at the original 2 pp threshold.
+
+**Calibration** compares four 100-note designs. Select a profile and run to inspect estimates and uncertainty. The joint posterior uses one fixed example, profile 113, so the same run can be compared across designs. Expand the design comparison for paired uncertainty intervals. **Methods** explains the evaluation and its limitations. The app reads saved synthetic results and needs no training or participant data.
 
 ## Held-out results
 
@@ -222,6 +228,33 @@ python -m jupyter lab notebooks/05_bound_recovery.ipynb
 
 The first command trains fresh policies and writes calibration notes and frozen actions under `data/synthetic/rl/`. The second saves 12 MLPs in `artifacts/checkpoints/rl_recovery.pt` and per-run estimates in `artifacts/metrics/bound_predictions.csv`. The notebook runs from the saved CSVs without retraining.
 
+## Parameter identifiability and calibration
+
+Can dedicated calibration trials help separate cue reliability from motor variability? We kept the total at 100 notes and replaced 20 standard notes per probe. The known-lane probe provides perfect cues and uses a fixed press rule. The noisy probe independently reverses each cue with 20% probability while retaining the original Q-learning policy. All four MLPs target the original player parameters.
+
+| Design | Standard / known / noisy notes | Cue MAE (pp) | Motor SD MAE (ms) | Broad ABC intervals |
+| --- | ---: | ---: | ---: | ---: |
+| Gameplay only | 100 / 0 / 0 | 2.40 | 2.64 | 41.25% |
+| Known lane | 80 / 20 / 0 | 2.66 | 2.61 | 67.57% |
+| Noisy cue | 80 / 0 / 20 | 2.60 | 2.81 | 73.19% |
+| Combined | 60 / 20 / 20 | 2.90 | 2.70 | 78.61% |
+
+The same 36 held-out simulated profiles contributed 1,440 runs per design. The known-lane probe changed motor MAE by −0.027 ms (95% paired profile bootstrap interval −0.139 to +0.092 ms) and increased cue MAE by 0.264 pp. None of these substitutions demonstrated an improvement on both parameters.
+
+![Paired change in recovery error for three calibration designs](artifacts/figures/calibration_effects.png)
+
+The last column counts runs where either 90% rejection ABC interval spans at least 20 pp of cue reliability or 25 ms of motor SD. Width depends on the prior grid, summary features and acceptance rule. The [notebook](notebooks/09_parameter_identifiability.ipynb) reports coverage alongside width and shows several parameter pairs consistent with one difficult run. These diagnostics concern practical recovery within the simulator. Human validation remains pending.
+
+[Four-design summary](artifacts/metrics/calibration_summary.csv) · [Paired test runs](artifacts/metrics/calibration_runs.csv) · [Example posterior mass](artifacts/metrics/abc_posterior.csv)
+
+Open the notebook directly with the saved CSVs. To regenerate the tables, use the EDA environment above and run the following commands from the project root. Skip the first command if the original recovery archive and frozen actions are already available. The experiment leaves the deployed checkpoint unchanged.
+
+```powershell
+python -m esports_profiling.rl.rollouts
+python -m esports_profiling.rl.identifiability
+python -m jupyter lab notebooks/09_parameter_identifiability.ipynb
+```
+
 ## Predicting intervention gains
 
 Which change helps a player more, showing the cue earlier (120 → 300 ms) or widening the scoring window (±50 → ±75 ms)? Each prediction used only 100 standard notes. Both changes were familiar to the simulated players. The profiler saw no intervention outcomes for the test players before forecasting.
@@ -248,3 +281,30 @@ After the recovery pipeline, run the commands below. The [notebook](notebooks/06
 python -m esports_profiling.rl.evaluate
 python -m jupyter lab notebooks/06_transfer.ipynb
 ```
+
+## Failure analysis and tie sensitivity
+
+At the original 2 percentage point (pp) threshold, the timing model disagreed with the observed label in **309 of 1,440** simulated Q-learning runs. These are repeated decisions from 36 held-out profiles, with two policies per profile and 20 calibration runs per policy.
+
+| Disagreement | Decisions | Mean hit rate lost (pp) |
+| --- | ---: | ---: |
+| Model predicted a tie despite a clear winner | 158 | 1.73 |
+| Model chose a winner despite an observed tie | 146 | 0.16 |
+| Model chose the opposite intervention | 5 | 4.23 |
+
+![Observed outcomes against timing forecasts and mean regret by disagreement type](artifacts/figures/rl_confusion_matrix.png)
+
+Player 106 illustrates why a label mismatch can cost nothing. The wider window improved hit rate by 11.57 pp and the longer preview by 11.03 pp. The model chose the wider window. It earned the larger gain, but the 0.54 pp gap counted as a tie.
+
+The timing model beat score alone on agreement and mean regret at every tested threshold from 0 to 4 pp. Widening the threshold from 2 to 4 pp raised agreement from 78.54% to 85.35% while **increasing** mean regret from 0.31 to 0.49 pp. A forecast tie splits the choice evenly, so it can lose points even when the labels agree. This exploratory sweep keeps the original forecasts and outcomes fixed.
+
+![Agreement and regret across five tie thresholds](artifacts/figures/rl_sensitivity.png)
+
+To regenerate the figures and tables, run these commands from the project root and execute all cells in [08_failure_analysis.ipynb](notebooks/08_failure_analysis.ipynb). The notebook uses saved transfer results and needs no retraining or participant data.
+
+```powershell
+python -m pip install -e ".[eda]"
+python -m jupyter lab notebooks/08_failure_analysis.ipynb
+```
+
+[Matrix counts](artifacts/metrics/rl_confusion_matrix.csv) · [Individual disagreements](artifacts/metrics/rl_failure_cases.csv) · [Sensitivity results](artifacts/metrics/rl_sensitivity.csv)

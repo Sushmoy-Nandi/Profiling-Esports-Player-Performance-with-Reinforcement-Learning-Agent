@@ -52,8 +52,8 @@ def prepare(data):
     return rows, logs
 
 
-def neighbors(x, y, query):
-    """Nearest profile centroid and rejection ABC under the training grid prior."""
+def neighborhoods(x, y, query):
+    """Yield the nearest centroid estimate and the joint ABC samples for each query."""
     scale = x.std(axis=0)
     keep = scale > 1e-10
     x, query = x[:, keep] / scale[keep], query[:, keep] / scale[keep]
@@ -61,12 +61,18 @@ def neighbors(x, y, query):
     centers = np.stack([x[group == i].mean(axis=0) for i in range(len(grid))])
     # Keep the closest 2.5% of simulated runs, including all ties at the cutoff.
     kth = int(np.ceil(0.025 * len(x))) - 1
-    nearest, posterior = [], []
     for point in query:
         d = np.sum((centers - point) ** 2, axis=1)
-        nearest.append(grid[d == d.min()].mean(axis=0))
         dist = np.sum((x - point) ** 2, axis=1)
         accepted = y[dist <= np.partition(dist, kth)[kth]]
+        yield grid[d == d.min()].mean(axis=0), accepted
+
+
+def neighbors(x, y, query):
+    """Nearest profile centroid and rejection ABC under the training grid prior."""
+    nearest, posterior = [], []
+    for estimate, accepted in neighborhoods(x, y, query):
+        nearest.append(estimate)
         posterior.append(np.quantile(accepted, [0.05, 0.5, 0.95], axis=0, method="inverted_cdf"))
     return np.array(nearest), np.array(posterior)
 

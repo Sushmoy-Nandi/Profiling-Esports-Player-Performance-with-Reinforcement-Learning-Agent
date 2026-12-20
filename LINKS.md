@@ -6,7 +6,7 @@
 
 | Open | What to try |
 | --- | --- |
-| [Streamlit · Same score, different players](https://same-score-different-players.streamlit.app/) | Select **RL profiles**. Compare the forecasts for two simulated players who both hit 69 of 100 notes. |
+| [Streamlit · Same score, different players](https://same-score-different-players.streamlit.app/) | Open **Player profiles** to compare forecasts for two simulated players who both hit 69 of 100 notes. |
 | [Timing Lab · Beat Journey](https://two-lane-timing-pilot.vercel.app/) | Try the two-lane task with F and J on a desktop keyboard. Public practice keeps gameplay on the device. |
 | [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) | Play a shorter rhythm game with a keyboard or touch controls. Arcade scores stay on the device. |
 | [GitHub repository](https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent) | Read the [research overview](README.md), inspect the experiments or [run the demo locally](README.md#run-the-demo). |
@@ -23,6 +23,8 @@
 | [04 · Q-learning](notebooks/04_rl_policy.ipynb) | When does a learned policy wait for another cue or commit to a lane? |
 | [05 · Profile recovery](notebooks/05_bound_recovery.ipynb) | Can the model recover cue reliability and motor variability? |
 | [06 · Transfer evaluation](notebooks/06_transfer.ipynb) | Which players benefit more from earlier cues or a wider hit window? |
+| [08 · Failure analysis](notebooks/08_failure_analysis.ipynb) | Which disagreements cost points, and how does the tie threshold affect the result? |
+| [09 · Parameter identifiability](notebooks/09_parameter_identifiability.ipynb) | Can known-lane or noisy cues separate perceptual and motor limits within 100 notes? |
 
 **Human reference data** · [GEM Experiment 1 CSV at the revision used here](https://github.com/janatalab/GEM-Experiments-POC/blob/479205607a3b0526c129afac0521347404154114/Data/one_all.csv) · [GEM paper](https://doi.org/10.3389/fnhum.2022.916551) · [Download script](scripts/download_data.py)
 
