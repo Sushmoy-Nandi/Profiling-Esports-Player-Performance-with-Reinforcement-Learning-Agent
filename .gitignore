@@ -1,0 +1,16 @@
+/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ipynb_checkpoints/
+/build/
+/dist/
+
+/data/synthetic/*
+!/data/synthetic/.gitkeep
+/artifacts/checkpoints/*
+!/artifacts/checkpoints/.gitkeep
+/artifacts/metrics/*
+!/artifacts/metrics/.gitkeep
+/artifacts/figures/*
+!/artifacts/figures/.gitkeep
