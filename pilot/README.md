@@ -2,6 +2,17 @@
 
 This is a prototype for device checks and a future study. No participant study has been run. Before collecting any participant data, follow the applicable institutional review and consent process, including a plan for storage, access and deletion. The public Streamlit app reads only synthetic results.
 
+## Step 22 · Common Journey link
+
+Apply [common.sql](online/common.sql) as owner in one transaction after [journey.sql](online/journey.sql). The link starts paused. Reapplying the migration preserves its code, state and counts.
+
+1. Sign in to [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) and find **Common Journey link**. Until recruitment opens, the page explains that registration is paused and offers local practice. Practice never counts toward training.
+2. When the applicable review covers common recruitment, cookie storage and optional model use, open **Manage registration**, set the total limit, confirm the review and select **Open registration**. Use **Copy link** to send the same complete URL to friends. The fragment is the common enrollment code. Keep it out of public repositories. Anyone with this link can join while it is open.
+3. Each adult should use their own desktop browser profile. Opening the page only checks availability. After study agreement and Start, the server verifies that a secure HttpOnly cookie works, creates a random participant ID and assigns a group and block order. The browser gets no individual invitation in its address bar. The registration and agreement persist even if the person stops. Unfinished gameplay is discarded. Training consent is separate and starts unchecked on each visit.
+4. Return in the same browser for repeat sessions, withdrawal or deletion. Registrations and cookies last up to 90 days. Shared browser profiles can merge people. Clearing cookies or changing browsers can create duplicates. Use a single recruitment method per person. Keep the receipt for deletion requests if browser access is lost.
+
+The default limit is 150 new registrations overall and 12 per minute across the study. Retries and returning players consume no new slots. The total includes deleted registrations. **Pause** stops new signups. **Rotate link** changes the code for new signups while retaining the current limit, count and pause setting. Both preserve existing participants’ access. To check the flow without human data, run the Step 19 tests, which include the disposable Step 22 integration tests.
+
 ## Invite a player
 
 The [public game](https://two-lane-timing-pilot.vercel.app/) is practice only. Use a desktop keyboard. Existing shared invitations still provide individual reports and appear in the private session list. They cannot contribute to model training or evaluation.
@@ -85,7 +96,7 @@ The trainer reads nine baseline features, outcomes and eligibility metadata from
 
 ### Release procedure
 
-1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql) and [journey.sql](online/journey.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
+1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql) and [common.sql](online/common.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
 2. Use the **pilot-release** artifact of the passing **Pilot CI** run for the intended main commit. CI runs the unit tests, leakage and parity checks, API tests and disposable PostgreSQL replay without production credentials. Extract the artifact into a clean directory linked to the existing Vercel project. Local builds lack the CI manifest and cannot commit weekly runs.
 3. Bootstrap V1 once, from the repository root with owner credentials in the local environment and the tested bundle under `build/online`. Check that its V1 hash matches the existing deployment. Run the following in Python.
 
@@ -188,7 +199,7 @@ python scripts/build_pilot.py
 python pilot/online/test_api.py
 ```
 
-For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql) and [journey.sql](online/journey.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
+For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql) and [common.sql](online/common.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
 
 ## Run a device check
 

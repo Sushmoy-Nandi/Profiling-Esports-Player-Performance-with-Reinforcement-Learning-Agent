@@ -1,4 +1,4 @@
-"""Invitation-only upload and a separately authenticated research dashboard."""
+"""Personal and common study invitations with a separately authenticated dashboard."""
 import os
 import math
 import hashlib
@@ -12,7 +12,7 @@ from typing import Annotated, Literal
 
 import certifi
 import psycopg
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.exceptions import RequestValidationError
 from psycopg.types.json import Jsonb
@@ -33,6 +33,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
 Time = Annotated[float, Field(ge=0, le=1e10)]
 Lane = Literal["left", "right"]
+JOIN_COOKIE = "__Host-journey"
 
 
 class Record(BaseModel):
@@ -78,6 +79,18 @@ class Invitation(Record):
     ui_pilot: bool = False
 
 
+class Enrollment(Record):
+    action: Literal["status", "open", "pause", "rotate"]
+    review_confirmed: bool = False
+    capacity: int = Field(default=150, ge=1, le=10000)
+
+
+class Join(Record):
+    code: str = Field(max_length=36)
+    study_agreed: bool
+    consent: Literal["timing-v2"]
+
+
 class Progress(Record):
     permission: Literal["progress-v1"]
     completed: int = Field(ge=0, le=4)
@@ -98,14 +111,19 @@ def authorize(header, name):
         raise HTTPException(403, "Use the full invitation link.")
 
 
-def personal_hash(authorization):
+def personal_hash(authorization, request=None):
+    if authorization == "Journey" and request is not None:
+        secret = request.cookies.get(JOIN_COOKIE, "")
+        if re.fullmatch(r"[A-Za-z0-9_-]{43}", secret):
+            return hashlib.sha256(("common:" + secret).encode()).hexdigest()
+        return None
     if re.fullmatch(r"Bearer p2_[A-Za-z0-9_-]{32}", authorization):
         return hashlib.sha256(authorization[7:].encode()).hexdigest()
     return None
 
 
-def invited(authorization: str = Header("")):
-    digest = personal_hash(authorization)
+def invited(request: Request, authorization: str = Header("")):
+    digest = personal_hash(authorization, request)
     if digest is None:
         authorize(authorization, "PILOT_INVITE")
         return None, None, False, "control", False
@@ -149,6 +167,7 @@ async def private(request: Request, call_next):
     return response
 
 
+@app.get("/join", response_class=HTMLResponse)
 @app.get("/", response_class=HTMLResponse)
 def game():
     return (root / "index.html").read_text(encoding="utf-8")
@@ -157,6 +176,38 @@ def game():
 @app.get("/arcade", response_class=HTMLResponse)
 def arcade():
     return (root / "arcade.html").read_text(encoding="utf-8")
+
+
+@app.post("/research/enrollment", dependencies=[Depends(require_access)])
+def enrollment(data: Enrollment, request: Request):
+    if request.headers.get("x-pilot-action") != "enrollment":
+        raise HTTPException(403, "Use the research dashboard.")
+    if data.action == "open" and not data.review_confirmed:
+        raise HTTPException(422, "Confirm the study and model consent review first.")
+    with connect() as db:
+        code, enabled, capacity, count, reviewed = db.execute(
+            "SELECT * FROM public.pilot_manage_join(%s,%s,%s)",
+            (data.action, data.review_confirmed, data.capacity)).fetchone()
+    return dict(path=f"/join#code={code}", enabled=enabled, capacity=capacity,
+                registrations=count, reviewed_at=reviewed)
+
+
+@app.post("/api/join")
+def join(data: Join, request: Request, response: Response, authorization: str = Header("")):
+    if authorization != "Journey":
+        raise HTTPException(403, "Use the common study page.")
+    digest = personal_hash(authorization, request)
+    with connect() as db:
+        state = db.execute("SELECT public.pilot_join(%s,%s,%s)",
+                           (data.code, digest, data.study_agreed)).fetchone()[0]
+    if state == "open" and data.study_agreed and not digest:
+        # Verify cookie storage before reserving a slot. Retrying a lost response reuses this key.
+        response.set_cookie(JOIN_COOKIE, secrets.token_urlsafe(32), secure=True, httponly=True,
+                            samesite="strict", max_age=90*86400, path="/")
+        return {"state": "check_cookie"}
+    if state == "expired":
+        response.delete_cookie(JOIN_COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+    return {"state": state}
 
 
 @app.post("/research/invitations", dependencies=[Depends(require_access)])
@@ -184,8 +235,8 @@ def issue(data: Invitation, request: Request):
 
 
 @app.post("/api/withdraw")
-def withdraw(authorization: str = Header("")):
-    digest = personal_hash(authorization)
+def withdraw(request: Request, authorization: str = Header("")):
+    digest = personal_hash(authorization, request)
     if not digest:
         raise HTTPException(403, "Use your personal study invitation.")
     with connect() as db:
@@ -196,13 +247,15 @@ def withdraw(authorization: str = Header("")):
 
 
 @app.post("/api/withdraw-study")
-def withdraw_study(authorization: str = Header("")):
-    digest = personal_hash(authorization)
+def withdraw_study(request: Request, response: Response, authorization: str = Header("")):
+    digest = personal_hash(authorization, request)
     if not digest:
         raise HTTPException(403, "Use your personal study invitation.")
     with connect() as db:
         if not db.execute("SELECT public.pilot_delete_study(%s)", (digest,)).fetchone()[0]:
             raise HTTPException(403, "Unknown invitation.")
+    if authorization == "Journey":
+        response.delete_cookie(JOIN_COOKIE, secure=True, httponly=True, samesite="strict", path="/")
     return {"deleted": True}
 
 

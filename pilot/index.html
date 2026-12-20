@@ -35,6 +35,8 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
 #survey #sendSurvey{background:#116c86;color:white;margin-top:12px}
 #classicProfile{background:#eef7f6}
 #classicProfile h2{margin:0;font-size:20px}
+#joinMessage{background:#242343;color:#efecff;border:1px solid #575181;border-radius:14px;padding:16px 20px;margin-bottom:16px}
+#joinMessage b{color:#ffdc78}
 #arcadeLink{display:block;width:fit-content;margin:20px auto;padding:12px 18px;border-radius:10px;
   background:#ffe084;color:#231638;font-weight:700;text-align:center;text-decoration:none}
 #arcadeLink:hover{text-decoration:underline}
@@ -278,6 +280,7 @@ body.rest main{max-width:838px;text-align:center}
     <div class="equipment"><span id="entryMode">Local practice</span><svg width="21" height="16" viewBox="0 0 24 16" aria-hidden="true"><rect x="1" y="1" width="22" height="14" rx="3"/><path d="M4 5h2m2 0h2m2 0h2m2 0h3M4 8h2m2 0h2m2 0h2m2 0h3M7 11h10"/></svg>Keyboard required</div>
   </header>
 <div id="lobby">
+  <div id="joinMessage" role="status" hidden><b id="joinHeading"></b> <span id="joinText"></span></div>
   <section class="journey" aria-labelledby="gameTitle">
     <div class="sky">
       <canvas id="sunset" width="560" height="150" aria-hidden="true"></canvas>
@@ -340,6 +343,10 @@ body.rest main{max-width:838px;text-align:center}
     We ask for no name or email. Hosting services may log connection data.</p>
     <p>For questions or early deletion, contact the person who invited you and provide your receipt.
     These estimates are experimental and may reflect your device.</p>
+    <p id="joinNotice" hidden>When you agree and start, this browser uses a private cookie for up to 90 days.
+    We keep a random participant ID, your study agreement and assigned order even if you stop.
+    Unfinished gameplay is discarded. Use your own browser profile each time. Clearing cookies or switching
+    devices can create a second registration. If you already have a private invitation, use that instead.</p>
     <div id="uiNotice" hidden>
       <b>Interface comparison · UI v1</b>
       <p>This private link randomly assigns one of two interfaces and keeps it on repeat visits.
@@ -352,7 +359,7 @@ body.rest main{max-width:838px;text-align:center}
     <label><input type="checkbox" id="agree"> I am 18 or older and agree to this study and upload.<span id="uiAgreement" hidden> I agree to the interface comparison.</span></label>
     <div id="optional" hidden>
       <b>Optional model improvement</b>
-      <p>Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.
+      <p><span id="privateHint">Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.</span>
       With permission, your first eligible session automatically enters either the training group or
       a separate validation group. We use these groups to improve and test predictions about game settings.
       Leave this unchecked to get the same Rhythm Card without contributing to model updates.</p>
@@ -361,10 +368,10 @@ body.rest main{max-width:838px;text-align:center}
     <p id="reportOnly" hidden>Report only. This invitation does not allow model training or evaluation.</p>
     <details id="manage" hidden>
       <summary>Manage consent and study records</summary>
-      <p>Reopen your personal link to withdraw. This excludes all sessions on this link from future
+      <p>Reopen the study in this browser to withdraw. This excludes all your linked sessions from future
       training and evaluation. Affected models are retired. Your original study reports remain until expiry unless you also delete them.</p>
       <button id="withdraw">Withdraw model permission</button>
-      <p>Leaving the study permanently deletes all sessions on this link and disables the invitation.</p>
+      <p>Leaving the study permanently deletes your registration and all its sessions.</p>
       <button id="leave" disabled>Leave study and delete sessions</button>
     </details>
   </section>
@@ -473,12 +480,13 @@ const start = el("start"), stop = el("stop"), save = el("save"), order = el("ord
 const note = el("note"), statusLine = el("status"), feedback = el("feedback");
 const invite = new URLSearchParams(location.hash.slice(1));
 window.addEventListener("hashchange", () => location.reload());
-const token = location.protocol === "file:" ? null : invite.get("invite");
+const common=location.pathname==="/join";
+const token = common ? "Journey" : location.protocol === "file:" ? null : invite.get("invite");
 function offerArcade(){
   el("arcadeLink").href=location.protocol==="file:"?"arcade.html":"/arcade";
   el("arcadeLink").hidden=false;
 }
-const headers = {Authorization:"Bearer " + token};
+const headers = {Authorization:common?"Journey":"Bearer " + token};
 const agree = el("agree"), optIn = el("optIn");
 let journey=!token, uiPilot=false, shareProgress=false;
 const guide=el("keyGuide");
@@ -534,8 +542,8 @@ if (token) {
   order.value = ["A","B"].includes(invite.get("order")) ? invite.get("order") : laneOrder();
   statusLine.textContent = "Read the study details before starting.";
   agree.onchange = () => { start.disabled = !agree.checked; };
-  if (token.startsWith("p2_")) {
-    el("manage").hidden = false;
+  if (common || token.startsWith("p2_")) {
+    el("manage").hidden = common;
     el("withdraw").disabled=true;
     el("reportOnly").hidden = true;
     agree.disabled = true;
@@ -545,6 +553,36 @@ if (token) {
   el("mode").textContent = "PRACTICE ONLY · USE YOUR INVITATION FOR THE STUDY";
 }
 function laneOrder() { return Math.random() < .5 ? "A" : "B"; }
+async function enrollment(study_agreed){
+  const res=await fetch("/api/join",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
+    body:JSON.stringify({code:invite.get("code")||"",consent:"timing-v2",study_agreed}),
+    signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw Error("Unable to check registration.");
+  return (await res.json()).state;
+}
+async function register(){
+  let state=await enrollment(true);
+  if(state==="check_cookie")state=await enrollment(true);
+  if(state==="check_cookie")throw Error("Allow cookies in this browser to join the study.");
+  if(state!=="registered")throw Error("Registration unavailable. Reload to check availability.");
+  el("manage").hidden=el("leave").disabled=false;
+}
+function unavailable(state){
+  const messages={paused:"Registration paused",invalid:"Link unavailable",full:"Registration full",
+    busy:"Please try again in a minute",expired:"Registration expired"};
+  journey=true;
+  showLobby(true);
+  el("entryMode").textContent="Practice only";
+  start.hidden=true;
+  el("notice").hidden=true;
+  el("joinMessage").hidden=false;
+  el("joinHeading").textContent=messages[state]||"Registration unavailable";
+  el("joinText").textContent="No study data will be saved. If you plan to participate, wait for the study to open before practicing.";
+  el("reviewStudy").textContent="Open local practice";
+  el("reviewStudy").onclick=()=>location.assign("/");
+  el("cardHint").textContent="Practice gives you a local timing chart. It does not send any gameplay.";
+  statusLine.textContent="";
+}
 async function readiness(){
   const res=await fetch("/api/ready",{headers,signal:AbortSignal.timeout(20000)});
   if(!res.ok)throw new Error(res.status===403?"Please use your full invitation.":"Storage unavailable. Try again.");
@@ -554,7 +592,16 @@ async function checkPersonalLink(){
   document.body.classList.add("checking");
   statusLine.textContent="Checking your private link…";
   try{
-    const info=await readiness();
+    let info;
+    if(common){
+      const state=await enrollment(false);
+      if(!["open","registered"].includes(state))return unavailable(state);
+      el("manage").hidden=state!=="registered";
+      el("joinNotice").hidden=false;
+      el("privateHint").hidden=true;
+      info=state==="registered"?await readiness():{ui_version:"journey",ui_pilot:false,can_opt_in:true};
+      el("entryMode").textContent=state==="registered"?"Journey study · Returning player":"Journey study · Join";
+    }else info=await readiness();
     if(!["control","journey"].includes(info.ui_version))throw Error("Unknown interface.");
     journey=info.ui_version==="journey";
     uiPilot=info.ui_pilot;
@@ -563,7 +610,7 @@ async function checkPersonalLink(){
     el("progressAgree").checked=false;
     el("withdraw").hidden=uiPilot;
     el("optional").hidden=!info.can_opt_in;
-    if(info.can_opt_in)el("entryMode").textContent="Journey study · Private link";
+    if(!common && info.can_opt_in)el("entryMode").textContent="Journey study · Private link";
     el("reportOnly").hidden=info.can_opt_in || uiPilot;
     el("withdraw").disabled=!info.can_opt_in;
     el("leave").disabled=false;
@@ -573,7 +620,7 @@ async function checkPersonalLink(){
   finally{document.body.classList.remove("checking")}
 }
 el("withdraw").onclick=async()=>{
-  if(!confirm("Withdraw model permission for all sessions on this link? This cannot be undone."))return;
+  if(!confirm("Withdraw model permission for all your linked sessions? This cannot be undone."))return;
   start.disabled=agree.disabled=el("withdraw").disabled=true;
   try{
     const r=await fetch("/api/withdraw",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
@@ -581,13 +628,13 @@ el("withdraw").onclick=async()=>{
     optIn.checked=false;
     el("optional").hidden=true;
     el("reportOnly").hidden=false;
-    statusLine.textContent="Permission withdrawn. Sessions on this link are now report only.";
+    statusLine.textContent="Permission withdrawn. Your linked sessions are now report only.";
   }catch{statusLine.textContent="Withdrawal unconfirmed. Retry or contact the study owner.";el("withdraw").disabled=false}
   agree.disabled=false;
   start.disabled=!agree.checked;
 };
 el("leave").onclick=async()=>{
-  if(!confirm("Permanently delete every session on this personal link and disable it? This cannot be undone."))return;
+  if(!confirm("Permanently delete your registration and all its sessions? This cannot be undone."))return;
   start.disabled=agree.disabled=el("withdraw").disabled=el("leave").disabled=true;
   try{
     const r=await fetch("/api/withdraw-study",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
@@ -595,7 +642,7 @@ el("leave").onclick=async()=>{
     el("notice").hidden=true;
     el("survey").hidden=true;
     el("reviewStudy").hidden=true;
-    statusLine.textContent="Your sessions have been deleted. This invitation is now closed.";
+    statusLine.textContent="Your registration and sessions have been deleted.";
   }catch{statusLine.textContent="Deletion unconfirmed. Reload or contact the study owner with your receipt."}
 };
 async function respond(body){
@@ -819,6 +866,10 @@ start.onclick = async () => {
     start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = true;
     statusLine.textContent = "Checking invitation and storage…";
     try {
+      if(common){
+        if(navigator.locks)await navigator.locks.request("journey-registration",register);
+        else await register();
+      }
       const info=await readiness();
       if(info.ui_version!==(journey?"journey":"control") || info.ui_pilot!==uiPilot)
         throw Error("Invitation changed. Reload before continuing.");

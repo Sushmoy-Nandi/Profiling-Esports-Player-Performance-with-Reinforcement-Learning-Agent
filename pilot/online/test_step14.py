@@ -43,10 +43,12 @@ def replay(db):
                 assert not can_read
             assert can_write == (role == "pilot_trainer" and table == "active_model")
     exercise_journey(db, "development")
+    exercise_journey(db, "development", common=True)
     db.populate(40, "development")
     frozen = run(0)
     assert frozen["reason"] == "candidate_frozen", frozen
     exercise_journey(db, "evaluation")
+    exercise_journey(db, "evaluation", common=True)
     assert db.execute("SELECT * FROM public.pilot_assign_ui('blocked')").fetchone() is None
     assert run(0)["reason"] == "already_checked"
     assert run(1)["reason"] == "evaluation_size"

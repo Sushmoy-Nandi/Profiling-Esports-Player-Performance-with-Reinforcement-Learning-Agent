@@ -212,6 +212,45 @@ def check(page):
             assert artwork == previous_art
         previous_art = artwork
     assert len(uploads) == 4 and not errors and not milestones, errors
+    # A link visit is a status lookup. Only Start with study consent registers a browser.
+    states = ["paused", "open", "check_cookie", "registered", "registered"]
+    flags = []
+
+    def join(route):
+        req = route.request
+        assert req.headers["authorization"] == "Journey"
+        assert req.post_data_json["code"] == "join-code"
+        flags.append(req.post_data_json["study_agreed"])
+        route.fulfill(json={"state": states.pop(0)})
+
+    page.route("**/api/join", join)
+    page.goto("https://pilot.invalid/join#code=join-code")
+    page.wait_for_selector("#joinMessage")
+    assert page.is_hidden("#notice") and page.is_hidden("#start")
+    assert page.inner_text("#reviewStudy") == "Open local practice"
+    page.reload()
+    page.wait_for_selector("#agree:enabled")
+    assert page.is_visible("#joinNotice") and page.is_hidden("#manage")
+    assert page.is_disabled("#start") and not page.is_checked("#optIn")
+    assert flags == [False, False]
+    page.check("#agree")
+    page.check("#optIn")
+    page.click("#start")
+    page.wait_for_selector("#stop:enabled")
+    assert flags == [False, False, True, True]
+    for block in range(5):
+        if block:
+            page.click("#start")
+        page.evaluate("advanceBlock()")
+    page.wait_for_selector("#retry")
+    page.click("#retry")
+    page.wait_for_selector("#profile")
+    assert uploads[-2] == uploads[-1] and uploads[-1]["training_opt_in"]
+    assert "join-code" not in str(uploads[-1]) and not milestones
+    page.reload()
+    page.wait_for_selector("#agree:enabled")
+    assert page.is_visible("#manage") and not page.is_checked("#optIn")
+    assert not flags[-1] and not states
     pilot = True
     page.goto("https://pilot.invalid/?stop#invite=p2_" + "s"*32)
     page.wait_for_selector("#agree:enabled")
@@ -220,7 +259,7 @@ def check(page):
     page.wait_for_selector("#stop:enabled")
     page.evaluate("advanceBlock()")
     page.click("#stop")
-    assert page.is_visible("#survey") and not milestones and len(uploads) == 4
+    assert page.is_visible("#survey") and not milestones and len(uploads) == 6
     assert page.get_attribute("#arcadeLink", "href") is None
     page.select_option("#rating", "3")
     page.click("#sendSurvey")

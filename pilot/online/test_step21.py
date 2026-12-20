@@ -10,7 +10,7 @@ from test_api import example, main
 from scripts.validate_adaptation import cohort
 
 
-def exercise_journey(db, group):
+def exercise_journey(db, group, common=False):
     with db.conn.transaction(force_rollback=True), patch.object(main, "connect", return_value=nullcontext(db)), \
             patch.dict(os.environ, RESEARCH_PASSWORD="journey-sandbox-password", RESEARCH_DATABASE_URL="unused"):
         # All test requests share one outer transaction. Keep the submission timestamp after the freeze.
@@ -19,13 +19,17 @@ def exercise_journey(db, group):
         client.post("/research/login", json={"password": os.environ["RESEARCH_PASSWORD"]})
         if os.environ.get("CI_POSTGRES"):
             db.execute("SET LOCAL ROLE pilot_writer")
-        response = client.post("/research/invitations", headers={"X-Pilot-Action": "invite"},
-                               json={"device_check": False, "review_confirmed": True})
-        assert response.status_code == 200, response.text
-        invitation = response.json()
-        assert invitation["group"] == group and invitation["ui_version"] == "journey"
-        client.headers["Authorization"] = "Bearer " + invitation["token"]
-        order = invitation["order"]
+        if common:
+            from test_step22 import register
+            order = register(client)
+        else:
+            response = client.post("/research/invitations", headers={"X-Pilot-Action": "invite"},
+                                   json={"device_check": False, "review_confirmed": True})
+            assert response.status_code == 200, response.text
+            invitation = response.json()
+            assert invitation["group"] == group and invitation["ui_version"] == "journey"
+            client.headers["Authorization"] = "Bearer " + invitation["token"]
+            order = invitation["order"]
         assert client.get("/api/ready").json() == dict(ready=True, order=order, can_opt_in=True,
                                                        ui_pilot=False, ui_version="journey")
         data = dict(example(order), consent="timing-v2", study_agreed=True)
@@ -58,3 +62,11 @@ def exercise_journey(db, group):
         assert not db.execute("SELECT 1 FROM public.pilot_training WHERE receipt=%s", (data["receipt"],)).fetchone()
         assert not client.get("/api/ready").json()["can_opt_in"]
         assert client.post("/api/session", json=data).status_code == 422
+        if common:
+            assert client.post("/api/withdraw-study").status_code == 200
+            assert main.JOIN_COOKIE not in client.cookies
+            assert not db.execute("SELECT 1 FROM public.pilot_invites WHERE join_consent IS NOT NULL").fetchone()
+            code = db.execute("""UPDATE public.pilot_enrollment SET enabled=true, capacity=150,
+                                 minute_start=now(), minute_count=12 RETURNING code::text""").fetchone()[0]
+            assert db.execute("SELECT public.pilot_join(%s,'new-browser',true)", (code,)).fetchone() == ("busy",)
+            assert db.execute("SELECT registrations FROM public.pilot_enrollment").fetchone() == (2,)

@@ -4,7 +4,7 @@
 
 [Timing Lab practice](https://two-lane-timing-pilot.vercel.app/) and [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) are public. Neither uploads play. If you have a private study invitation, use it before playing Arcade to avoid extra practice.
 
-For the Journey study, issue one private [participant link](pilot/README.md#invite-a-player) per person. Players can opt in to model use separately from study upload. The weekly pipeline assigns eligible plays to training or held-out validation based on the invitation group.
+For the Journey study, share a [common registration link](pilot/README.md#step-22--common-journey-link) or issue [individual invitations](pilot/README.md#invite-a-player). Players can opt in to model use separately from study upload. The weekly pipeline uses eligible plays for training or held-out validation based on the assigned group.
 
 **Open RL profiles** to compare two simulated players who each hit 69 of 100 notes. Select **Score only**, then **Timing and error types**. The score alone produces identical forecasts. With timing data the model predicts different benefits from a longer preview and a wider hit window. In fresh trials player 100 clearly benefited more from preview, while player 106 had a near tie.
 

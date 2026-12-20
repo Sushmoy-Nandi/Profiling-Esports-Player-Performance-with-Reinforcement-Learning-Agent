@@ -37,6 +37,9 @@ tbody tr:hover{background:#f6fafb}.num td:not(:first-child),.num th:not(:first-c
 details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 #review{accent-color:var(--teal)}#issued input{width:min(100%,580px)}
 #issued{margin-top:12px}#issued input{font-family:monospace}
+#commonUrl{width:min(100%,590px);font:14px monospace}
+#enrollment{border:1px solid #bcdad5;background:#f7fbfa;border-radius:10px;padding:16px;margin-top:16px}
+#capacity{width:95px}
 .registry{border-top:3px solid var(--teal)}
 .versions{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;gap:12px;margin:16px 0}
 .versions strong{display:block;font-size:15px;overflow-wrap:anywhere}
@@ -74,6 +77,19 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <div class="row"><h2>Participant invitations</h2><span class="badge" id="eligible">Checking eligibility…</span></div>
 <p id="counts"></p>
 <p id="pending" class="hint" hidden></p>
+<section id="enrollment">
+<div class="row"><h3>Common Journey link</h3><span class="badge" id="joinStatus">Checking…</span></div>
+<p>Send this URL to multiple people. After consent, each browser profile gets a separate 90-day registration. Ask returning players to use the same browser. Anyone with the link can join while open.</p>
+<div class="tools"><input id="commonUrl" readonly aria-label="Common Journey URL"><button id="copyCommon" disabled>Copy link</button></div>
+<p id="joinCount"></p>
+<details id="joinControls"><summary>Manage registration</summary>
+<p>Pausing stops new registrations. Rotating replaces the link. Existing participants keep access to their sessions and consent controls.</p>
+<label>Total registration limit <input id="capacity" type="number" min="1" max="10000" required value="150"></label>
+<p><label><input type="checkbox" id="joinReview" autocomplete="off"> I confirm the applicable study and model consent review covers common-link recruitment and browser registration.</label></p>
+<div class="tools"><button class="primary" id="openJoin" disabled>Open registration</button><button id="pauseJoin" disabled>Pause</button><button id="rotateJoin" disabled>Rotate link</button></div>
+</details>
+<div id="joinResult" role="status"></div>
+</section>
 <details class="sub"><summary>Create a private link · Journey study</summary>
 <p>Send a different Journey link to each person. Copy the full link now and reuse it for repeat visits.
 Only a digest is stored. Links expire in 90 days.</p>
@@ -144,6 +160,51 @@ const pp=x=>fmt(x," pp"), pct=x=>fmt(x,"%",1), ms=x=>fmt(x," ms",1);
 const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
 const date=s=>new Date(s.created_at).toLocaleString();
 let sessions=[],current,expiry,loading=false;
+let enrollmentBusy=false;
+$("joinReview").checked=false;
+function checkJoinReview(){
+  $("openJoin").disabled=enrollmentBusy||!$("commonUrl").value||!$("joinReview").checked||!$("capacity").validity.valid;
+}
+async function enrollment(action="status"){
+  if(enrollmentBusy)return;
+  if(action==="rotate"&&!confirm("Replace the current link? New players will need the replacement URL."))return;
+  enrollmentBusy=true;
+  for(const id of ["openJoin","pauseJoin","rotateJoin","copyCommon"])$(id).disabled=true;
+  if(action!=="status")$("joinResult").textContent="Saving…";
+  try{
+    const r=await fetch("/research/enrollment",{method:"POST",headers:{"Content-Type":"application/json","X-Pilot-Action":"enrollment"},
+      body:JSON.stringify({action,review_confirmed:action==="open"&&$("joinReview").checked,
+        capacity:action==="open"?Number($("capacity").value):undefined}),signal:AbortSignal.timeout(20000)});
+    if(r.status===401){location.reload();return}
+    if(!r.ok)throw Error();
+    const data=await r.json();
+    $("commonUrl").value=location.origin+data.path;
+    $("joinStatus").textContent=!data.enabled?"Paused":data.registrations>=data.capacity?"Full":"Open";
+    $("joinCount").textContent=data.registrations+" / "+data.capacity+" registrations · "+
+      (data.reviewed_at?"Review confirmed "+new Date(data.reviewed_at).toLocaleString():"Review confirmation pending");
+    if(!$("joinControls").open||action!=="status")$("capacity").value=data.capacity;
+    $("openJoin").textContent=data.enabled?"Update limit":"Open registration";
+    $("pauseJoin").disabled=!data.enabled;
+    $("rotateJoin").disabled=$("copyCommon").disabled=false;
+    if(action!=="status"){
+      $("joinReview").checked=false;
+      $("joinResult").textContent=action==="rotate"?"Link replaced. Copy the new URL.":"Settings saved.";
+    }
+  }catch{
+    $("joinStatus").textContent="Unavailable";
+    $("commonUrl").value="";
+    $("joinResult").textContent="Could not confirm registration settings. Refresh before sharing.";
+  }finally{enrollmentBusy=false;checkJoinReview()}
+}
+$("joinReview").onchange=$("capacity").oninput=checkJoinReview;
+$("openJoin").onclick=()=>enrollment("open");
+$("pauseJoin").onclick=()=>enrollment("pause");
+$("rotateJoin").onclick=()=>enrollment("rotate");
+$("copyCommon").onclick=async()=>{
+  $("commonUrl").select();
+  try{await navigator.clipboard.writeText($("commonUrl").value);$("joinResult").textContent="Common link copied."}
+  catch{$("joinResult").textContent="Copy the selected URL manually."}
+};
 $("review").checked=false;
 $("review").onchange=()=>{$("issue").disabled=!$("review").checked};
 $("uiReview").checked=false;
@@ -409,6 +470,7 @@ async function refresh(){
     clearTimeout(expiry);
     expiry=setTimeout(()=>location.replace("/research"),(data.seconds_left+1)*1000);
     latest=data;
+    enrollment();
     updateUIButton();
     compareUI();
     monitor(data.monitor);
