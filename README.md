@@ -1,14 +1,16 @@
 # Same score, different players
 
+[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Held-out results](#held-out-results) · [Run locally](#run-the-demo)
+
 Two players hit 40 of 100 beats. One missed early 60 times. The other missed early 12 times and late 48 times. How much of that difference can we recover from a score, directional miss counts or a complete timing log?
 
 ![Two simulated players with the same hit rate and different tap distributions](artifacts/figures/same_score_different_players.png)
 
-The figure shows a matched validation pair. The [Streamlit demo](app/demo.py) starts with another pair of 40% runs. Change the timing bias and variability, then switch the estimator input to see which differences survive scoring.
+The figure shows a matched validation pair. The [demo](https://same-score-different-players.streamlit.app/) starts with another pair of 40% runs. Select **Hit rate** to see both players get identical estimates. Switch to **Hits and early / late misses** to see the model distinguish early from late timing. Then try **All tap offsets** to see how much the estimates change.
 
 ## Run the demo
 
-Use Python 3.12 in a virtual environment. The repository includes the trained CPU checkpoints. From a fresh checkout, run
+Streamlit Community Cloud runs [app/demo.py](app/demo.py) from the `main` branch with Python 3.12. The repository includes the trained CPU checkpoints. To run the same demo locally, use a Python 3.12 virtual environment and run
 
 ```powershell
 git clone https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent.git
