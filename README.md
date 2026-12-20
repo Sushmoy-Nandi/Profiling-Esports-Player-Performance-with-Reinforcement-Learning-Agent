@@ -1,16 +1,22 @@
 # Same score, different players
 
-[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Run locally](#run-the-demo) · [Pilot protocol](pilot/README.md)
+Two players hit 69 of 100 notes. Would they both benefit more from seeing the next cue earlier, or from having more time to hit it?
 
-[Timing Lab practice](https://two-lane-timing-pilot.vercel.app/) and [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) are public. Neither uploads play. If you have a private study invitation, use it before playing Arcade to avoid extra practice.
+[**Try the Streamlit demo**](https://same-score-different-players.streamlit.app/) · [**Play the two-lane task**](https://two-lane-timing-pilot.vercel.app/) · [**Explore the notebooks**](notebooks/) · [**Browse all project links**](LINKS.md)
 
-For the Journey study, share a [common registration link](pilot/README.md#step-22--common-journey-link) or issue [individual invitations](pilot/README.md#invite-a-player). Players can opt in to model use separately from study upload. The weekly pipeline uses eligible plays for training or held-out validation based on the assigned group.
+In the demo, open **RL profiles** and switch from **Score only** to **Timing and error types**. With score alone, both simulated players get identical forecasts. With timing data, the model predicts different benefits for each player. In fresh trials, player 100 benefited more from an earlier cue, while player 106 had a near tie.
 
-**Open RL profiles** to compare two simulated players who each hit 69 of 100 notes. Select **Score only**, then **Timing and error types**. The score alone produces identical forecasts. With timing data the model predicts different benefits from a longer preview and a wider hit window. In fresh trials player 100 clearly benefited more from preview, while player 106 had a near tie.
+The profiler predicted the larger benefit or a tie in **78.54%** of held-out Q-learning runs. Score alone achieved **41.25%**. The agents practiced both conditions. These results describe simulated gameplay. Human validation is pending.
 
-The profiler predicted the larger benefit or a tie in 78.54% of held-out Q-learning runs. Score alone achieved 41.25%. The agents practiced both conditions. These results describe simulated gameplay. Human validation remains open.
+| Research question | Evidence |
+| --- | --- |
+| When does a player commit to a lane? | [Learned and optimal policies](artifacts/figures/rl_policy_heatmap.png) · [Q-learning experiment](notebooks/04_rl_policy.ipynb) |
+| Can timing reveal cue reliability and motor variability? | [Profile recovery](notebooks/05_bound_recovery.ipynb) · [Test errors](artifacts/metrics/bound_recovery.csv) |
+| Which change helps each player more? | [Held-out predictions](notebooks/06_transfer.ipynb) · [Predicted and observed gains](artifacts/figures/rl_transfer.png) |
 
-[Q-learning](#two-lane-q-learning-pilot) · [Profile recovery](#player-profile-recovery) · [Intervention gains](#predicting-intervention-gains) · [Timing results](#held-out-results)
+[Run locally](#run-the-demo) · [Timing results](#held-out-results) · [Pilot protocol](pilot/README.md#protocol) · [Participant information](https://two-lane-timing-pilot.vercel.app/research-information)
+
+Public practice and [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) keep gameplay on your device. If you have a study invitation, use it before practicing. The [Journey study](pilot/README.md#step-22--common-journey-link) asks separately for permission to use eligible sessions for training or held-out validation.
 
 ## Timing simulator
 
