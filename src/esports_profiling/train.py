@@ -17,14 +17,19 @@ DATASET = Path("data/synthetic/players.npz")
 CHECKPOINT = Path("artifacts/checkpoints/timing_mlps.pt")
 
 
-def train_model(data, key, *, seed, batch_size, learning_rate, epochs, patience):
-    torch.manual_seed(seed)
+def train_model(data, key, **settings):
     train = data["split"] == "train"
     validation = data["split"] == "validation"
     x = input_tensor(data, key, train)
     x_val = input_tensor(data, key, validation)
     y = torch.as_tensor(timing_targets(data, train), dtype=torch.float32)
     y_val = torch.as_tensor(timing_targets(data, validation), dtype=torch.float32)
+    return fit_mlp(x, y, x_val, y_val, key, **settings)
+
+
+def fit_mlp(x, y, x_val, y_val, key, *, seed, batch_size, learning_rate, epochs, patience):
+    """Fit a two-output regressor using only training and validation tensors."""
+    torch.manual_seed(seed)
     x_mean, x_scale = x.mean(0), x.std(0).clamp_min(1e-6)
     y_mean, y_scale = y.mean(0), y.std(0).clamp_min(1e-6)
     x = (x - x_mean) / x_scale
