@@ -1,6 +1,135 @@
-# Local timing pilot
+# Two-lane timing pilot
 
 This is a prototype for device checks and a future study. No participant study has been run. Before collecting any participant data, follow the applicable institutional review and consent process, including a plan for storage, access and deletion. The public Streamlit app reads only synthetic results.
+
+## Invite a player
+
+The [public game](https://two-lane-timing-pilot.vercel.app/) is practice only. Use a desktop keyboard. Existing shared invitations still provide individual reports and appear in the private session list. They cannot contribute to model training or evaluation.
+
+1. Sign in to [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) and open **Create a private link**. For hardware checks use **Create test link**. These sessions never qualify for adaptation.
+2. Confirm the applicable review has actually been completed before using **Create participant link**. Copy the full link, including the fragment. Send it privately to one eligible adult. Save the link securely if you need to resend it. The database keeps a digest and cannot recover the link.
+3. Reuse that link for repeat visits. Personal links expire 90 days after issuance. Each has a random participant ID, a fixed group and a server-assigned order. Within each group, the less frequently issued order is chosen, with A first on ties. This balances invitations. Actual completions may differ. Issuing two links to one person or sharing one link across people invalidates participant counts.
+4. New uploads require adult study consent under `timing-v2`. The separate model-use checkbox is optional and starts unchecked on personal links. Declining it still gives the player a report. Earlier `timing-v1` reports remain unchanged.
+
+The player checks the consent box, plays all blocks and keeps the receipt. The final block triggers upload. If the network fails, keep the tab open and retry with the same receipt. A duplicate receipt cannot create a second row. Stop before completion discards the in-memory session. A downloaded file is optional.
+
+FastAPI validates the submission and applies the frozen model. The Neon table `public.pilot_sessions` stores the receipt, server time, consent version, trials and computed report. Only the study owner should access participant records. To inspect results in the Neon SQL Editor without retrieving raw trials, run
+
+```sql
+SELECT created_at, receipt, report->>'order' AS block_order,
+       report->'hit_pct' AS scores, report->'effective_estimates_cue_pct_motor_ms' AS profile,
+       report->'gains_pp' AS gains, report->>'outside_training_range' AS outside_range
+FROM public.pilot_sessions ORDER BY created_at DESC;
+```
+
+To withdraw from model use, reopen the personal link and expand **Withdraw permission for model improvement**. Confirm withdrawal. It immediately excludes all linked sessions from future training and evaluation and prevents new opt-ins on this code. Prior reports remain available for the original study. For a lost or expired link the study owner can verify the receipt and set `withdrawn_at` on the associated `pilot_invites` row. For full deletion requests, verify the receipt and delete the requested records and private exports. The eligibility view reflects deletions immediately. The daily 04:00 UTC cleanup removes sessions after 90 days and expired invitation mappings once no sessions depend on them. Check logs for failures.
+
+## Step 11 eligibility and quality
+
+The owner can inspect `public.pilot_eligible` for the first qualifying session per participant. It is the input boundary for adaptation. No human model is fitted in Step 11. New personal links enter development unless a frozen validation round is pending. Existing codes retain their original group. Summaries and CSV exports can contain excluded sessions, so do not use them as training input.
+
+- The server checks every practice note, retry, block, key, cue and frame against the protocol. A missing press is a miss. Zero baseline responses, wrong order, invalid trials and incomplete recordings are rejected. Aggregate counters record these rejected attempts and duplicate receipts without storing their gameplay. Unauthenticated or malformed requests are rejected before this counting stage.
+- Replaying the same scored targets, keys and signed offsets under a new receipt cannot generate another eligible record. Repeat sessions remain report-only. A retry with a changed payload on an existing receipt fails. The selection is permanent for that session, so a later attempt is never promoted when a record expires.
+- More than 10% invalid frames across attempted notes excludes the session from adaptation. A baseline median offset beyond ±100 ms or a profile outside training range is flagged for review and still counted when otherwise eligible. These engineering defaults are configurable before the study. Device latency and browser self-reporting remain limitations.
+- New reports include the protocol, feature version, SHA-256 of the deployed weights, serving model ID and fallback reason. An unsupported baseline retains V1 and records the fallback reason.
+
+## Step 12 · Offline human adaptation
+
+The local trainer fits a separate ridge correction for each predicted gain, preserving the original cue reliability, motor variability and policy. It recomputes V1 from the 100 valid standard notes, then uses the observed preview and window hit rates minus the standard hit rate as targets. Retest scores appear only in aggregate repeatability checks.
+
+From the project root with Python 3.11 or newer, build the frozen weights and run a development comparison.
+
+```powershell
+python -m pip install -e ".[adaptation,eda]"
+python scripts/build_pilot.py
+python scripts/train_adaptation.py --source synthetic
+python scripts/train_adaptation.py --source human
+```
+
+The synthetic command simulates 60 new fixed-rule players without database access. The human command uses a read-only transaction via `ADAPTATION_DATABASE_URL` or the local Neon `.env.local` file. The connection needs read access to `pilot_training`. The query restricts the view to the development group. It never uses stored forecasts as labels. No evaluation rows or per-player training files are exported.
+
+Each source writes to its own ignored `build/adaptation/<source>/` directory. A `WAIT` status in `summary.json` means no new candidate was fitted. The default minimum is 40 eligible development participants. The trainer also waits for at least 10 supported profiles for nested validation. A completed run writes a versioned JSON file with two regression heads, feature order, scaling, penalties and the V1 weights hash. Use only the model ID from the current summary. Keep coefficients private and remove stale local outputs when consent or eligibility changes.
+
+Every unique participant contributes one row to one outer validation fold. Inner folds choose penalties by gain MAE. Each training fold fits its own scaling. The reported scores compare V1, the training mean, hit-rate-only linear regression and V2 on the same outer folds. Out-of-range profiles retain the original V1 forecast and count toward reported errors. These are development results. Only independent evaluation can qualify a candidate for activation.
+
+## Step 13 · One decision per frozen candidate
+
+The [validation criteria](../src/esports_profiling/rl/validate_adaptation.py) return a decision. Step 14 commits a new version only on a passing verdict.
+
+From the repository root, after building the Step 12 weights, use the [validation runner](../scripts/validate_adaptation.py).
+
+```powershell
+python -m scripts.validate_adaptation --source synthetic
+python -m scripts.validate_adaptation --source human
+```
+
+The synthetic command trains on 60 simulated profiles and checks 30 fresh fixed-rule players. The A/B labels exercise subgroup checks without modeling human fatigue or practice effects. It always returns `DRY_RUN` with a separate statistical verdict. No Neon credentials are used in this mode.
+
+The human command previews a round in a transaction that always rolls back and writes a private aggregate report to `build/adaptation/human/validation.json`. It requires access to eligible pilot data, invitations, the validation ledger and locks for the final eligibility check. Run it under the study owner's local environment, never with the public game credentials. The command does not run on every submission.
+
+1. **Development.** Below 20 participants the command reports progress only. With 20–39, it also reports V1 errors, order counts, frame retries, timing flags and retest changes. Check the provisional [settings](../configs/rl.toml) before freezing. Set `powered_minimum` if a power analysis calls for a larger independent cohort.
+2. **Freeze.** At 40 or more eligible development participants, refit once using the Step 12 grouped procedure. Freeze the candidate, hit-rate-only regression, base hash, cutoff, configuration and eligibility snapshot. The restricted `pilot_validation` table allows one pending round. Re-running while waiting does not refit the model.
+3. **Recruit.** Use fresh personal links for new people. The dashboard assigns these to the pending round and hides their records until the decision. Reusing a participant's original link preserves their assignment. Do not give returning participants new codes. The readiness check uses counts only. The earliest eligible chronological group meeting the total and both order minimums is selected before reading gains.
+4. **Evaluate.** At least 30 new participants and at least 10 per order are required. The runner checks the project and API test suites, recomputes baseline-only forecasts and scores the same people under V1, active, candidate and the frozen hit-only control. A paired bootstrap uses 2,000 participant resamples. Both gains travel together. The report includes per-order metrics, the 95% interval and every failed criterion.
+5. **Decide.** `WAIT` leaves the round pending. `KEEP` closes it without recommending a change. `ACTIVATE` records that every criterion passed. Activation changes the serving pointer without redeploying the app. After a decision, recruit at least 20 new development participants and still meet the 40-person minimum. Used evaluation invitations stay bound to their original round.
+
+Promotion requires at least 1 pp lower MAE and a strictly positive lower confidence bound. Pooled RMSE and regret cannot increase, and decision agreement cannot decrease. Each intervention can lose at most 0.5 pp of MAE and each order at most 1 pp. Candidate MAE must also match or beat V1 and hit rate alone. Eligibility changes, incompatible weights, invalid measurements and test failures block promotion. Database failures roll back the transaction. Only committed verdicts count.
+
+For a new installation apply [step13.sql](online/step13.sql) after Step 11. Run `python pilot/online/test_step13.py` to exercise the three-round PostgreSQL test with a disposable schema and rollback. Never use the synthetic result as human evidence.
+
+## Step 14 · Weekly retraining and deployment
+
+Vercel calls `GET /api/retrain` every Monday at 06:00 UTC with the production cron secret. The daily expiry job remains at 04:00 UTC. A transaction lock prevents concurrent runs and a UTC Monday key prevents duplicate decisions. A failed transaction can be retried. When enabled, a successful check consumes the week even when the outcome is `WAIT`.
+
+The trainer reads nine baseline features, outcomes and eligibility metadata from `pilot_training`. It never receives the raw trial logs. A pending candidate stays frozen in `pilot_validation`. The weekly job checks the consent snapshot, base weights, serving version and validation criteria before activating a candidate. The version registry holds JSON coefficients and aggregate metrics. FastAPI reads the active version once on submission, and the stored report retains the actual model ID. Expiry and withdrawal exclude data from subsequent fits. They do not undo earlier training.
+
+### Release procedure
+
+1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
+2. Use the **pilot-release** artifact of the passing **Pilot CI** run for the intended main commit. CI runs the unit tests, leakage and parity checks, API tests and disposable PostgreSQL replay without production credentials. Extract the artifact into a clean directory linked to the existing Vercel project. Local builds lack the CI manifest and cannot commit weekly runs.
+3. Bootstrap V1 once, from the repository root with owner credentials in the local environment and the tested bundle under `build/online`. Check that its V1 hash matches the existing deployment. Run the following in Python.
+
+```python
+import sys
+sys.path.insert(0, "build/online")
+from main import config
+from retrain import initialize, verified_release
+from scripts.train_adaptation import connect
+assert verified_release()
+with connect() as db:
+    initialize(db, config)
+```
+
+4. Deploy the verified directory with `vercel deploy --prod`. Call the production route privately with the cron Bearer header. Confirm `dry_run=true`, the expected decision and an unchanged active pointer and run ledger. After replay and rollback tests pass, set production `AUTO_PROMOTE=true` and redeploy that same artifact. Remove the flag or set it to `false` and redeploy to pause commits. Code, schema or base weight changes require a tested release and compatible registry migration.
+
+Inspect the committed state as owner with
+
+```sql
+SELECT active_id, previous_id FROM public.active_model;
+SELECT week_start, completed_at, result FROM public.training_runs ORDER BY week_start DESC LIMIT 5;
+```
+
+## Private research dashboard
+
+Open [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) with the researcher password. Keep this password separate from invitations. Sign out when finished. The secure browser cookie expires after 30 minutes. The overview checks for completed sessions every minute while visible. It shows eligible participant counts by order and the exclusion reasons.
+
+Search by receipt or filter the list by eligibility, order or training range. Click a receipt to inspect baseline and retest estimates, intervention forecasts, observed gains, device timing and individual responses. The summary CSV follows the list filters. Overview metrics use eligible development sessions. The trial CSV and JSON include the entire selected session, including practice and invalid trials. Keep downloaded files private and delete copies in line with the study's retention plan.
+
+Decision agreement compares the predicted and observed best change, treating gains within 2 percentage points as tied. Overall MAE and RMSE pool the two gain errors per session. Retest differences summarize repeatability. The reference uses held-out Q-learning runs in `artifacts/metrics/rl_transfer.csv`. Simulated and human evaluation budgets differ, so interpret the comparison as descriptive.
+
+For a new deployment, create a distinct login named `pilot_reader` and apply [reader.sql](online/reader.sql) as the database owner. Set the pooled connection for that login as `RESEARCH_DATABASE_URL` and a unique randomly generated password of at least 24 characters as `RESEARCH_PASSWORD`. Keep both in sensitive Vercel production variables. Rotating the password and redeploying invalidates prior cookies on the new deployment.
+
+## Test a local build
+
+Run from the repository root with the local Python project installed. The build copies an explicit list of files and checks NumPy inference against PyTorch. Keep all credentials and private links outside `build/online`.
+
+```powershell
+python -m pip install -r pilot/online/requirements.txt httpx
+python scripts/build_pilot.py
+python pilot/online/test_api.py
+```
+
+For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql) and [model_registry.sql](online/model_registry.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
 
 ## Run a device check
 

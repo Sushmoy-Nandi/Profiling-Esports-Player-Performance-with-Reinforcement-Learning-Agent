@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · Timing Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#16283b;font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100svh;display:grid;place-items:center;padding:18px}
+main{width:min(430px,100%);background:white;border:1px solid #dee5ec;box-shadow:0 18px 54px #293a5610;border-radius:20px;overflow:hidden}
+header{background:#122943;color:#fff;padding:24px 32px 0}
+.brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:650;letter-spacing:-.4px}
+i{display:block;width:28px;height:28px;border-radius:8px;background:linear-gradient(90deg,#48d6bc 22%,transparent 22% 39%,#48d6bc 39% 61%,transparent 61% 78%,#48d6bc 78%);clip-path:polygon(0 35%,36% 35%,36% 0,65% 0,65% 22%,100% 22%,100% 80%,65% 80%,65% 100%,36% 100%,36% 70%,0 70%)}
+svg{display:block;width:calc(100% + 64px);margin:8px -32px 0}
+form{padding:28px 32px 30px}h1{font-size:26px;line-height:1.2;margin:0;letter-spacing:-.8px}
+p{margin:9px 0 24px;color:#536579}label{font-size:14px;font-weight:600}
+input,button{font:inherit;width:100%;padding:12px;border-radius:9px}
+input{margin:7px 0 0;border:1px solid #afbecd}input:focus{outline:3px solid #aae5df;border-color:#087569}
+button{background:#086c62;color:white;cursor:pointer;font-weight:600;border:none;margin-top:16px}
+button:hover{background:#02544d}button:disabled{opacity:.6}
+#msg{color:#a73923;font-size:14px;margin-top:6px}
+small{display:block;text-align:center;margin-top:20px;color:#5a697c}
+</style>
+<main>
+<header><div class="brand"><i></i>Timing Lab</div>
+<svg viewBox="0 0 430 96" aria-hidden="true">
+<defs><pattern id="tick" width="22" height="96" patternUnits="userSpaceOnUse"><path d="M1 42V55" stroke="#839aaf" opacity=".45"/></pattern></defs>
+<rect width="430" height="96" fill="url(#tick)"/>
+<path fill="none" stroke="#59dcc6" stroke-width="2" d="M0 65 Q40 60 67 47T133 52T199 47T265 28T331 42T430 21"/>
+<path d="M265 5V91" stroke="#fff" stroke-opacity=".55" stroke-dasharray="3 4"/>
+<g fill="#59dcc6"><circle cx="67" cy="47" r="4"/><circle cx="133" cy="52" r="4"/><circle cx="199" cy="47" r="4"/><circle cx="331" cy="42" r="4"/></g>
+<circle cx="265" cy="28" r="14" fill="#6efae3" opacity=".2"/><circle cx="265" cy="28" r="6" fill="#fff"/>
+</svg></header>
+<form id="login" method="post" action="/research/login">
+<h1>Research dashboard</h1>
+<p>Sign in to review gameplay and model predictions from the two-lane timing study.</p>
+<label for="password">Researcher password</label>
+<input type="password" id="password" autocomplete="current-password" required autofocus>
+<div id="msg" role="alert"></div>
+<button type="submit">Sign in</button>
+<small>Private access · Sessions expire after 30 minutes</small>
+</form>
+</main>
+<script>
+const form=document.querySelector("form"), password=document.querySelector("input"), button=document.querySelector("button");
+form.onsubmit=async e=>{
+  e.preventDefault();
+  button.disabled=true;
+  const msg=document.querySelector("#msg");
+  msg.textContent="";
+  try{
+    const r=await fetch("/research/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:password.value})});
+    password.value="";
+    if(r.ok){location.replace("/research");return}
+    msg.textContent=r.status===401?"Incorrect password. Try again.":"Sign-in unavailable. Try again later.";
+  }catch{msg.textContent="Connection failed. Check your network and retry."}
+  button.disabled=false;
+  password.focus();
+};
+</script>
+</html>

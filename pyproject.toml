@@ -12,6 +12,7 @@ dependencies = ["numpy", "torch"]
 
 [project.optional-dependencies]
 eda = ["pandas", "matplotlib", "jupyterlab"]
+adaptation = ["pandas", "psycopg[binary]>=3.2", "certifi>=2025.1.31"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

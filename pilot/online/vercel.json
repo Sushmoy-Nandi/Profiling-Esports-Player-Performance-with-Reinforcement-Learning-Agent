@@ -1,0 +1,8 @@
+{
+  "framework": "fastapi",
+  "regions": ["sin1"],
+  "crons": [
+    {"path": "/api/expire", "schedule": "0 4 * * *"},
+    {"path": "/api/retrain", "schedule": "0 6 * * 1"}
+  ]
+}

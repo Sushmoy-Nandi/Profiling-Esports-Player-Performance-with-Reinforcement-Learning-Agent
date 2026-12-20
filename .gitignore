@@ -1,4 +1,9 @@
 /.venv/
+.env
+.env.*
+/.neon
+/node_modules/
+/.vercel/
 __pycache__/
 *.py[cod]
 *.egg-info/

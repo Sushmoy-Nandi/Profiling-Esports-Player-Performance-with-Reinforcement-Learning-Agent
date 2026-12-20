@@ -21,6 +21,34 @@ standard = [120, 50]
 preview = [300, 50]
 wide = [120, 75]
 
+[collection]
+protocol_version = "two-lane-v1"
+feature_version = "timing-9-v1"
+served_model_id = "v1-100-timing"
+# Pilot engineering thresholds. Timing flags alone never exclude a player.
+max_invalid_fraction = 0.10
+unusual_median_offset_ms = 100
+
+[adaptation]
+minimum_participants = 40
+folds = 5
+seed = 12027
+ridge_alphas = [0.1, 1.0, 10.0, 100.0]
+
+# Lock these provisional thresholds before recruiting an evaluation cohort.
+[promotion]
+version = "gain-gate-v1"
+pilot_minimum = 20
+minimum_evaluation = 30
+powered_minimum = 0
+minimum_per_order = 10
+new_development = 20
+min_mae_improvement_pp = 1.0
+max_condition_loss_pp = 0.5
+max_order_loss_pp = 1.0
+confidence = 0.95
+test_timeout_s = 180
+
 [recovery]
 seed = 2027
 grid_size = 7

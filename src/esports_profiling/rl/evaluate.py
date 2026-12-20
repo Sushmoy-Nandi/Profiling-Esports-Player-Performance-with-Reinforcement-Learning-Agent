@@ -7,26 +7,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .oracle import CONDITIONS, forward, gains
+from .adapt import comparison
 from .agent import rule
-from .oracle import solve
 from .pilot import environment, sample
 from .rollouts import DATA, play
 
 
-CONDITIONS = ("standard", "preview", "wide")
 IDS = ["player", "profile", "seed"]
 METRICS = Path("artifacts/metrics")
-
-
-def gains(rates):
-    """Preview and wider-window gains relative to the same standard condition, in pp."""
-    standard, preview, wide = rates
-    return 100 * np.array([preview - standard, wide - standard])
-
-
-def forward(p, sd, conditions, policy=None):
-    """Integrate the simulator over cue and delay draws for a given profile."""
-    return gains([solve(float(p), float(sd), *conditions[c], policy)[0] for c in CONDITIONS])
 
 
 def policies(players):
@@ -86,20 +75,6 @@ def forecast(offsets, wrong, checkpoint, conditions, average):
         predicted = np.array([forward(cue / 100, sd, conditions) for cue, sd in unique])
         result[[method + "_preview", method + "_wide"]] = predicted[index]
     return result
-
-
-def comparison(predicted, actual, tie_pp):
-    """Three-way agreement and expected gain lost under a fair draw on predicted ties."""
-    def winner(gap):
-        gap = gap.round(10)  # Subtracting hit rates can nudge an exact tie over the cutoff.
-        return np.select([gap > tie_pp, gap < -tie_pp], ["preview", "wide"], default="tie")
-
-    delta = actual[:, 0] - actual[:, 1]
-    best = winner(delta)
-    pick = winner(predicted[:, 0] - predicted[:, 1])
-    regret = np.where(pick == "tie", abs(delta) / 2,
-                      np.where(pick == "preview", np.maximum(-delta, 0), np.maximum(delta, 0)))
-    return best, pick, regret
 
 
 def fresh_scores(job):

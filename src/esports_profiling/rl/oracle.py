@@ -4,6 +4,8 @@ import math
 from functools import cache
 from statistics import NormalDist
 
+import numpy as np
+
 from .env import ACTIONS, MEAN_DELAY_MS, STEP_MS, Observation
 
 
@@ -37,3 +39,17 @@ def solve(cue_reliability, motor_sd_ms, preview_ms, window_ms, policy=None):
     # A learned policy can behave differently after the two initial signals.
     score = (value(preview_ms, -1) + value(preview_ms, 1)) / 2
     return score, actions
+
+
+CONDITIONS = ('standard', 'preview', 'wide')
+
+
+def gains(rates):
+    """Preview and wider-window gains relative to the same standard condition, in pp."""
+    standard, preview, wide = rates
+    return 100 * np.array([preview - standard, wide - standard])
+
+
+def forward(p, sd, conditions, policy=None):
+    """Integrate the simulator over cue and delay draws for a given profile."""
+    return gains([solve(float(p), float(sd), *conditions[c], policy)[0] for c in CONDITIONS])

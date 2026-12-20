@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import torch
 
+from .telemetry import events, timing
 from ..baseline import recovery_errors
 from ..evaluate import predict
 from ..train import fit_mlp
@@ -17,25 +18,6 @@ METRICS = Path("artifacts/metrics")
 CHECKPOINT = Path("artifacts/checkpoints/rl_recovery.pt")
 TARGETS = ("cue_pp", "motor_ms")
 SCALES = np.array([40, 50])  # Widths of the two simulation ranges.
-
-
-def timing(offset):
-    """Signed offset quartiles and population SD over actual key presses."""
-    valid = np.isfinite(offset).any(axis=1)
-    stats = np.zeros((len(offset), 4))
-    if not valid.any():
-        return stats
-    stats[valid, :3] = np.nanquantile(offset[valid], [0.25, 0.5, 0.75], axis=1).T
-    stats[valid, 3] = np.nanstd(offset[valid], axis=1)
-    return stats
-
-
-def events(offset, wrong):
-    """All attempted notes count. A wrong key can also be early or late."""
-    missing = np.isnan(offset)
-    hit = ~wrong & (np.abs(offset) <= 50)
-    flags = [hit, wrong & ~missing, missing, offset < -50, offset > 50]
-    return np.column_stack([flag.mean(axis=1) for flag in flags])
 
 
 def features(offset, wrong, control, budget):

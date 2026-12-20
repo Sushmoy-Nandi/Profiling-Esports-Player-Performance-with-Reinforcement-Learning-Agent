@@ -1,0 +1,62 @@
+name: Pilot CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: |
+          python -m pip install -r requirements.txt -r pilot/online/requirements.txt httpx
+          python -m pip install --no-deps -e .
+      - name: Test recovery, leakage controls and promotion criteria
+        run: python -m unittest discover -s tests
+      - name: Build pilot and compare 256 NumPy predictions against PyTorch
+        run: python scripts/build_pilot.py
+      - name: Exercise the staged API
+        run: python pilot/online/test_api.py
+      - name: Replay synthetic cohorts in disposable PostgreSQL
+        env:
+          CI_POSTGRES: postgresql://postgres@127.0.0.1:5432/postgres
+        run: python pilot/online/test_step14.py
+      - name: Record the tested release files
+        working-directory: build/online
+        run: |
+          python - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          files = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                   for p in Path(".").rglob("*") if p.suffix in {".py", ".toml", ".npz", ".txt"}}
+          Path("verified.json").write_text(json.dumps(files, sort_keys=True))
+          from retrain import verified_release
+          assert verified_release()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: pilot-release
+          include-hidden-files: true
+          path: |
+            build/online/
+            !build/online/**/__pycache__/**
+            !build/online/.vercel/**
+            !build/online/.env*

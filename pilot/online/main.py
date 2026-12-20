@@ -1,0 +1,287 @@
+"""Invitation-only upload and a separately authenticated research dashboard."""
+import os
+import hashlib
+import json
+import re
+import secrets
+import statistics
+import tomllib
+from pathlib import Path
+from typing import Annotated, Literal
+
+import certifi
+import psycopg
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, UUID4
+
+from esports_profiling.rl.pilot_report import load_weights, score_session
+from retrain import scheduled
+from research import router, require_access
+
+root = Path(__file__).parent
+model = load_weights(root / "weights.npz")
+config = tomllib.loads((root / "rl.toml").read_text())
+conditions = config["pilot"]["conditions"]
+collection = config["collection"]
+model_hash = hashlib.sha256((root / "weights.npz").read_bytes()).hexdigest()
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.include_router(router)
+Time = Annotated[float, Field(ge=0, le=1e10)]
+Lane = Literal["left", "right"]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+
+class Trial(Record):
+    block: Literal["practice", "standard", "preview", "wide", "retest"]
+    note: int = Field(ge=1, le=100)
+    target: Lane
+    displayed_lane: Lane
+    key: Lane | None
+    key_ms: Time | None
+    onset_ms: Time
+    cue_ms: Time
+    beat_ms: Time
+    max_frame_ms: Time
+    preview_ms: Literal[120, 300]
+    window_ms: Literal[50, 75]
+    valid: bool
+
+
+class Session(Record):
+    order: Literal["A", "B"]
+    frame_ms: float = Field(gt=0, le=20)
+    frame_limit_ms: float = Field(ge=25, le=40)
+    trials: list[Trial] = Field(max_length=1000)
+
+
+class Submission(Record):
+    receipt: UUID4 = Field(strict=False)
+    consent: Literal["timing-v1", "timing-v2"]
+    study_agreed: bool = False
+    training_opt_in: bool = False
+    session: Session
+
+
+class Invitation(Record):
+    device_check: bool
+    review_confirmed: bool
+
+
+def authorize(header, name):
+    secret = os.getenv(name, "").strip()
+    if not secret or not os.getenv("DATABASE_URL", "").strip():
+        raise HTTPException(503, "Collection is offline.")
+    if not secrets.compare_digest(header.encode(), f"Bearer {secret}".encode()):
+        raise HTTPException(403, "Use the full invitation link.")
+
+
+def personal_hash(authorization):
+    if re.fullmatch(r"Bearer p2_[A-Za-z0-9_-]{32}", authorization):
+        return hashlib.sha256(authorization[7:].encode()).hexdigest()
+    return None
+
+
+def invited(authorization: str = Header("")):
+    digest = personal_hash(authorization)
+    if digest is None:
+        authorize(authorization, "PILOT_INVITE")
+        return None, None, False
+    with connect() as db:
+        row = db.execute("SELECT * FROM public.pilot_lookup(%s)", (digest,)).fetchone()
+    if row is None:
+        raise HTTPException(403, "Invalid or expired invitation.")
+    return digest, *row
+
+
+def connect():
+    return psycopg.connect(os.environ["DATABASE_URL"].strip(), connect_timeout=8,
+                           sslmode="verify-full", sslrootcert=certifi.where(), prepare_threshold=None)
+
+
+@app.exception_handler(psycopg.Error)
+async def unavailable(request, exc):
+    reason = next((s for s in ("certificate verify failed", "authentication failed", "timeout",
+                               "permission denied", "could not translate host") if s in str(exc)), "other")
+    print("Database failure", type(exc).__name__, exc.sqlstate, reason)
+    return JSONResponse({"detail": "Storage unavailable. Retry shortly."}, status_code=503)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail": "Invalid or incomplete session."}, status_code=422)
+
+
+@app.middleware("http")
+async def private(request: Request, call_next):
+    if request.method == "POST" and len(await request.body()) > 400_000:
+        return JSONResponse({"detail": "Session too large."}, status_code=413)
+    response = await call_next(request)
+    response.headers.update({"Cache-Control": "no-store", "X-Frame-Options": "DENY",
+                             "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff"})
+    if request.url.path.startswith("/research"):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+        response.headers["Content-Security-Policy"] = ("default-src 'none'; style-src 'unsafe-inline'; "
+                                                       "script-src 'unsafe-inline'; connect-src 'self'; "
+                                                       "frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+    return response
+
+
+@app.get("/", response_class=HTMLResponse)
+def game():
+    return (root / "index.html").read_text(encoding="utf-8")
+
+
+@app.post("/research/invitations", dependencies=[Depends(require_access)])
+def issue(data: Invitation, request: Request):
+    if request.headers.get("x-pilot-action") != "invite":
+        raise HTTPException(403, "Use the research dashboard.")
+    if not data.device_check and not data.review_confirmed:
+        raise HTTPException(422, "Confirm study review before issuing participant invitations.")
+    token = "p2_" + secrets.token_urlsafe(24)
+    with connect() as db:
+        order, cohort = db.execute("SELECT * FROM public.pilot_assign(%s,%s)",
+                                   (personal_hash("Bearer " + token), data.device_check)).fetchone()
+    return {"token": token, "order": order, "group": cohort}
+
+
+@app.post("/api/withdraw")
+def withdraw(authorization: str = Header("")):
+    digest = personal_hash(authorization)
+    if not digest:
+        raise HTTPException(403, "Use your personal study invitation.")
+    with connect() as db:
+        if not db.execute("SELECT public.pilot_withdraw(%s)", (digest,)).fetchone()[0]:
+            raise HTTPException(403, "Unknown invitation.")
+    return {"withdrawn": True}
+
+
+@app.get("/api/ready")
+def ready(invitation=Depends(invited)):
+    _, order, allowed = invitation
+    with connect() as db:
+        available = db.execute("""select has_function_privilege(
+            'public.pilot_record(text,uuid,text,boolean,text,jsonb,jsonb)','EXECUTE')""").fetchone()[0]
+    if not available:
+        raise HTTPException(503, "Collection unavailable.")
+    return {"ready": True, "order": order, "can_opt_in": allowed}
+
+
+def reject(reason, detail):
+    with connect() as db:
+        db.execute("SELECT public.pilot_count(%s)", (reason,))
+    raise HTTPException(422, detail)
+
+
+def validate_trials(session):
+    """Verify practice, failed frame retries and all scored notes on the server."""
+    limit = max(25, 2 * session["frame_ms"])
+    if session["frame_limit_ms"] != limit:
+        raise ValueError("Invalid frame limit.")
+    middle = ["preview", "wide"] if session["order"] == "A" else ["wide", "preview"]
+    blocks = ["practice"] * 6 + [b for b in ["standard", *middle, "retest"] for _ in range(100)]
+    count = 0
+    last = -1
+    log = []
+    taps = []
+    for row in session["trials"]:
+        block = row["block"]
+        number = count+1 if count < 6 else (count-6) % 100+1
+        preview, window = conditions.get(block, conditions["standard"])
+        if (count >= len(blocks) or blocks[count] != block or row["note"] != number
+                or (row["preview_ms"], row["window_ms"]) != (preview, window)):
+            raise ValueError("Invalid block order or note sequence.")
+        onset, cue, beat = row["onset_ms"], row["cue_ms"], row["beat_ms"]
+        key, pressed = row["key"], row["key_ms"]
+        gap = row["max_frame_ms"]
+        if (onset <= last or not onset < cue <= beat or gap <= 0
+                or row["target"] != row["displayed_lane"] or (key is None) != (pressed is None)
+                or (pressed is not None and not cue <= pressed <= beat+250)):
+            raise ValueError("Invalid note timing, cue or key.")
+        last = beat + 299
+        valid = gap <= limit and abs(beat-cue-preview) <= limit
+        if row["valid"] != valid or (valid and not 899 <= beat-onset <= 901+limit):
+            raise ValueError("Invalid frame timing.")
+        if not valid:
+            continue
+        count += 1
+        if block != "practice":
+            offset = None if pressed is None else round((pressed-beat)*1000)
+            log.append((block, row["target"], key, offset))
+            if block == "standard" and offset is not None:
+                taps.append(offset/1000)
+    if count != len(blocks):
+        raise ValueError("Incomplete session.")
+    return taps, hashlib.sha256(json.dumps(log).encode()).hexdigest()
+
+
+@app.post("/api/session")
+def submit(data: Submission, invitation=Depends(invited)):
+    digest, order, allowed = invitation
+    if data.consent == "timing-v2":
+        if not data.study_agreed or (data.training_opt_in and not allowed):
+            raise HTTPException(422, "Invalid study or training consent.")
+    elif digest or data.training_opt_in:
+        raise HTTPException(422, "Use the current study consent.")
+    if order and data.session.order != order:
+        reject("wrong_order", "Use your assigned block order.")
+    session = data.session.model_dump()
+    if sum(t["valid"] for t in session["trials"]) != 406:
+        reject("incomplete", "Expected six practice and 400 scored notes.")
+    try:
+        taps, fingerprint = validate_trials(session)
+    except ValueError as exc:
+        reject("invalid_trials", str(exc))
+    if not taps:
+        reject("no_baseline", "No baseline responses were recorded. Restart the study.")
+    with connect() as db:
+        candidate = db.execute("SELECT public.pilot_active()").fetchone()[0]
+        try:
+            report = score_session(session, conditions, model, candidate=candidate, base_model_hash=model_hash)
+        except (ValueError, TypeError, KeyError, ArithmeticError):
+            if candidate is None:
+                raise
+            report = score_session(session, conditions, model)
+            report["fallback_reason"] = "incompatible_model"
+        report.setdefault("served_model_id", collection["served_model_id"])
+        report.setdefault("fallback_reason", None)
+        cue, sd = report["effective_estimates_cue_pct_motor_ms"]["standard"]
+        report["baseline_responses"] = len(taps)
+        report["outside_training_range"] = not (55 <= cue <= 95 and 10 <= sd <= 60)
+        report["unusual_timing"] = abs(statistics.median(taps)) > collection["unusual_median_offset_ms"]
+        report["unreliable_frames"] = report["rejected_trials"]/len(session["trials"]) > collection["max_invalid_fraction"]
+        report.update(protocol_version=collection["protocol_version"], feature_version=collection["feature_version"],
+                      base_model_hash=model_hash)
+        state = db.execute("SELECT public.pilot_record(%s,%s,%s,%s,%s,%s,%s)",
+                           (digest, data.receipt, data.consent, data.training_opt_in,
+                            fingerprint, Jsonb(session), Jsonb(report))).fetchone()[0]
+    if state == "conflict":
+        raise HTTPException(409, "Receipt already used for a different submission.")
+    if state in ("invalid_invite", "invalid_consent"):
+        raise HTTPException(403, "Invitation or consent has changed.")
+    return report
+
+
+@app.get("/api/expire")
+def expire(authorization: str = Header("")):
+    authorize(authorization, "CRON_SECRET")
+    with connect() as db:
+        db.execute("select public.expire_timing_sessions()")
+    return {"ok": True}
+
+@app.get("/api/retrain")
+def retrain(authorization: str = Header("")):
+    if os.getenv("VERCEL_ENV") != "production":
+        raise HTTPException(404, "Unavailable.")
+    authorize(authorization, "CRON_SECRET")
+    if not os.getenv("TRAINING_DATABASE_URL", "").strip():
+        raise HTTPException(503, "Training unavailable.")
+    try:
+        return scheduled(config)
+    except (ValueError, TypeError, KeyError, OSError, ArithmeticError):
+        raise HTTPException(503, "Training checks failed.") from None

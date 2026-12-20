@@ -2,10 +2,19 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Two-lane timing · Local pilot</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Two-lane timing · Rhythm pilot</title>
 <style>
 body{margin:0;background:#eef4f6;color:#173248;font:16px/1.5 system-ui}
+body{background:linear-gradient(135deg,#e4f3ef,#eef4f6 55%,#fff1e9);min-height:100vh;margin:0;padding:1px 12px;box-sizing:border-box}
+main{box-shadow:0 10px 50px #113b5210;border:1px solid #cfdfdf}
+#notice,#profile{border-radius:12px;background:#eef7f6;padding:14px 18px;margin:16px 0}
+#notice p,#profile p{margin:6px 0 12px}#notice label{display:block;font-weight:600}
+#optional{margin-top:14px;padding:14px;background:white;border:1px solid #bcd9d5;border-radius:10px}
+#optional p,details{font-size:14px}summary{cursor:pointer}details{margin-top:14px}
+input{accent-color:#116c86;width:18px;height:18px;vertical-align:middle}
+code{overflow-wrap:anywhere}small#mode{font-weight:700;letter-spacing:.09em;color:#116c86}
+#retry{background:#116c86;color:white}#profile h2{margin:0;font-size:20px}
 main{max-width:680px;margin:4vh auto;background:white;border-radius:18px;padding:24px 32px}
 h1{letter-spacing:-.04em;margin:4px 0}small{color:#406074}
 button,select{border:1px solid #abc4ce;border-radius:8px;background:white;color:inherit;font:inherit;padding:8px 14px;margin:4px}
@@ -20,19 +29,54 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
 #status{min-height:3em;font-weight:600}#feedback{min-height:1.5em;text-align:center}
 </style>
 <main>
-  <small>LOCAL PILOT &nbsp; / &nbsp; Keyboard required</small>
+  <small id="mode">LOCAL PILOT · KEYBOARD REQUIRED</small>
   <h1>Two-lane timing</h1>
   <p>Watch the gray dot. When it moves into a lane, press <b>F</b> for left or <b>J</b> for right
      as it crosses the dark line. Use the first press only.</p>
+  <section id="notice" hidden>
+    <b>Voluntary timing study · 10–15 minutes</b>
+    <p>Play 6 practice notes and four blocks of 100 on a computer. Take breaks between blocks.
+    Stop at any time before finishing to discard your session.</p>
+    <p>Finishing automatically sends your lane cues, F/J responses, timing, frame quality and block order
+    to Sushmoy Nandi’s pilot via Vercel. A trained model estimates your timing profile.
+    The study owner stores the session, consent choices, random receipt and results in Neon for 90 days
+    to compare predicted and actual scores. Only the study team has research access.
+    We ask for no name or email. Hosting services may log connection data.</p>
+    <p>For questions or early deletion, contact the person who invited you and provide your receipt.
+    These estimates are experimental and may reflect your device.</p>
+    <label><input type="checkbox" id="agree"> I am 18 or older and agree to this study and upload.</label>
+    <div id="optional" hidden>
+      <b>Optional model improvement</b>
+      <p>Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.
+      With permission, the team may use your first eligible session to train or evaluate models
+      that predict how game settings affect scores. Leaving this unchecked still gives you your report.</p>
+      <label><input type="checkbox" id="optIn" autocomplete="off"> I agree to model training and evaluation using this session.</label>
+    </div>
+    <p id="reportOnly" hidden>Report only. This invitation does not allow model training or evaluation.</p>
+    <details id="manage" hidden>
+      <summary>Withdraw permission for model improvement</summary>
+      <p>Reopen your personal link to withdraw. This excludes all sessions on this link from future
+      training and evaluation. Earlier model updates may persist until replacement.
+      To delete the study records too, send your receipt to the person who invited you.</p>
+      <button id="withdraw">Withdraw model permission</button>
+    </details>
+  </section>
   <div id="track"><div id="note" hidden></div><div id="keys"><span>F · Left</span><span>J · Right</span></div></div>
   <div id="feedback"></div>
   <div id="status" role="status">Start with six practice notes. The browser checks frame timing first.</div>
-  <label>Block order
+  <label id="orderLabel">Block order
     <select id="order"><option value="A">A · Preview first</option><option value="B">B · Window first</option></select>
   </label>
   <button id="start">Start practice</button><button id="stop" disabled>Stop</button>
   <button id="save" hidden>Download session</button>
-  <p><small>Local prototype for testing. No network requests or automatic uploads. Four scored blocks
+  <button id="retry" hidden>Retry upload</button>
+  <section id="profile" hidden aria-live="polite">
+    <h2>Your timing profile</h2>
+    <p id="estimates"></p><p id="gains"></p>
+    <small>Experimental estimates from 100 baseline notes. Device latency, attention and practice can change the results.</small>
+  </section>
+  <p id="receipt" hidden>Session receipt · keep this for deletion requests<br><code id="receiptId"></code></p>
+  <p id="offline"><small>Local prototype for testing. No network requests or automatic uploads. Four scored blocks
     of 100 notes follow practice. Use only after the applicable review and consent process for any
     participant study. Stop discards the current session.</small></p>
 </main>
@@ -41,6 +85,96 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
 const el = id => document.getElementById(id);
 const start = el("start"), stop = el("stop"), save = el("save"), order = el("order");
 const note = el("note"), statusLine = el("status"), feedback = el("feedback");
+const invite = new URLSearchParams(location.hash.slice(1));
+window.addEventListener("hashchange", () => location.reload());
+const token = location.protocol === "file:" ? null : invite.get("invite");
+const headers = {Authorization:"Bearer " + token};
+const agree = el("agree"), optIn = el("optIn");
+let receipt, trainingOptIn=false;
+agree.checked = optIn.checked = false;
+if (token) {
+  el("mode").textContent = "RHYTHM STUDY · DESKTOP KEYBOARD";
+  el("orderLabel").hidden = el("offline").hidden = true;
+  el("notice").hidden = false;
+  el("reportOnly").hidden = false;
+  el("track").hidden = start.disabled = true;
+  order.value = ["A","B"].includes(invite.get("order")) ? invite.get("order") : laneOrder();
+  statusLine.textContent = "Read the study details before starting.";
+  agree.onchange = () => { start.disabled = !agree.checked; };
+  if (token.startsWith("p2_")) {
+    el("manage").hidden = false;
+    el("withdraw").disabled=true;
+    el("reportOnly").hidden = true;
+    agree.disabled = true;
+    checkPersonalLink();
+  }
+} else if (location.protocol !== "file:") {
+  el("mode").textContent = "PRACTICE ONLY · USE YOUR INVITATION FOR THE STUDY";
+}
+function laneOrder() { return Math.random() < .5 ? "A" : "B"; }
+async function readiness(){
+  const res=await fetch("/api/ready",{headers,signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw new Error(res.status===403?"Please use your full invitation.":"Storage unavailable. Try again.");
+  return res.json();
+}
+async function checkPersonalLink(){
+  try{
+    const info=await readiness();
+    el("optional").hidden=!info.can_opt_in;
+    el("reportOnly").hidden=info.can_opt_in;
+    el("manage").hidden=!info.can_opt_in;
+    el("withdraw").disabled=false;
+    agree.disabled=false;
+  }catch(error){statusLine.textContent=error.message+" Reload this page to retry."}
+}
+el("withdraw").onclick=async()=>{
+  if(!confirm("Withdraw model permission for all sessions on this link? This cannot be undone."))return;
+  start.disabled=agree.disabled=el("withdraw").disabled=true;
+  try{
+    const r=await fetch("/api/withdraw",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error();
+    optIn.checked=false;
+    el("optional").hidden=el("manage").hidden=true;
+    el("reportOnly").hidden=false;
+    statusLine.textContent="Permission withdrawn. Sessions on this link are now report only.";
+  }catch{statusLine.textContent="Withdrawal unconfirmed. Retry or contact the study owner.";el("withdraw").disabled=false}
+  agree.disabled=false;
+  start.disabled=!agree.checked;
+};
+async function upload() {
+  el("retry").hidden = true;
+  statusLine.textContent = "Saving your session and estimating your profile…";
+  el("receiptId").textContent = receipt;
+  el("receipt").hidden = false;
+  try {
+    const response = await fetch("/api/session", {method:"POST", headers:{...headers,"Content-Type":"application/json"},
+      body:JSON.stringify({session, receipt, consent:"timing-v2", study_agreed:true, training_opt_in:trainingOptIn}),
+      signal:AbortSignal.timeout(30000)});
+    if (!response.ok) {
+      const problem = await response.json();
+      if ([403,409,422].includes(response.status)) {
+        statusLine.textContent="Session not accepted. "+problem.detail+" Download your copy before leaving.";
+        return;
+      }
+      throw new Error(problem.detail || "Server unavailable.");
+    }
+    const report = await response.json();
+    const [cue,sd] = report.effective_estimates_cue_pct_motor_ms.standard;
+    const {preview,wide} = report.gains_pp;
+    el("estimates").textContent = "Baseline hit rate " + report.hit_pct.standard + "% · " +
+      (report.outside_training_range ? "Profile outside the model’s training range. Forecasts use the nearest supported limits." :
+       "Estimated cue reliability " + cue.toFixed(1) + "% · Motor variability " + sd.toFixed(1) + " ms");
+    el("gains").textContent = "Longer preview · predicted " + preview.predicted.toFixed(1) + " pp, observed " +
+      preview.observed + " pp. Wider window · predicted " + wide.predicted.toFixed(1) + " pp, observed " +
+      wide.observed + " pp. Changes are in percentage points from baseline.";
+    el("profile").hidden = false;
+    statusLine.textContent = "Session saved. Thank you for playing!";
+  } catch (error) {
+    statusLine.textContent = "Save unconfirmed. " + error.message + " Keep this page open and retry.";
+    el("retry").hidden = false;
+  }
+}
+el("retry").onclick = upload;
 const conditions = {practice:[120,50], standard:[120,50], preview:[300,50], wide:[120,75], retest:[120,50]};
 let blocks, block = 0, count, session, trial, last, frame, running = false;
 const lane = () => Math.random() < .5 ? "left" : "right";
@@ -56,6 +190,12 @@ function halt(message) {
   start.textContent = "Start practice";
   save.hidden = true;
   start.disabled = order.disabled = false;
+  if (token) {
+    el("notice").hidden = agree.checked = false;
+    optIn.checked = optIn.disabled = trainingOptIn = false;
+    el("withdraw").disabled=false;
+    start.disabled = el("track").hidden = true;
+  }
   stop.disabled = true;
 }
 stop.onclick = () => halt("Session discarded.");
@@ -115,6 +255,10 @@ function tick(t) {
         start.hidden = true;
         save.hidden = false;
         stop.disabled = true;
+        if (token) {
+          el("track").hidden = true;
+          upload();
+        }
       } else {
         statusLine.textContent = "Take a break. Next block — " + blocks[block] + ", 100 notes.";
         start.textContent = "Start next block";
@@ -125,7 +269,25 @@ function tick(t) {
   }
   frame = requestAnimationFrame(tick);
 }
-start.onclick = () => {
+start.onclick = async () => {
+  if (token && !block) {
+    if (!agree.checked) return;
+    start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = true;
+    statusLine.textContent = "Checking invitation and storage…";
+    try {
+      const info=await readiness();
+      if (info.order) order.value=info.order;
+      trainingOptIn=!!info.can_opt_in && optIn.checked;
+      receipt = crypto.randomUUID();
+    } catch (error) {
+      statusLine.textContent = error.message;
+      start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = false;
+      return;
+    }
+    agree.disabled = false;
+    el("notice").hidden = true;
+    el("track").hidden = false;
+  }
   start.disabled = order.disabled = running = true;
   stop.disabled = false;
   feedback.textContent = "";
