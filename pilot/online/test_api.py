@@ -35,7 +35,7 @@ class ApiTests(unittest.TestCase):
         self.client = TestClient(main.app, headers={"Authorization": "Bearer test-key"})
 
     def test_valid(self, connect):
-        connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(None,), ("legacy", None)] * 2
+        connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("legacy", None)] * 2
         for order in ("A", "B"):
             response = self.client.post("/api/session", json=example(order))
             self.assertEqual(response.status_code, 200, response.text[:200])
@@ -58,6 +58,13 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(client.get("/api/retrain").status_code, 503)
         connect.assert_not_called()
 
+    def test_study_deletion_requires_personal_invitation(self, connect):
+        self.assertEqual(self.client.post("/api/withdraw-study").status_code, 403)
+        connect.assert_not_called()
+        connect.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = (False,)
+        self.assertEqual(self.client.post("/api/withdraw-study",
+                         headers={"Authorization":"Bearer p2_" + "z"*32}).status_code, 403)
+
     def test_no_upload(self, connect):
         data = example()
         self.assertEqual(self.client.post("/api/session", json=data, headers={"Authorization": "wrong"}).status_code, 403)
@@ -73,7 +80,7 @@ class ApiTests(unittest.TestCase):
 
     def test_v2_shared_requires_agreement_and_cannot_train(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.side_effect = [(None,), ("shared", None)]
+        db.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("shared", None)]
         data = dict(example(), consent="timing-v2")
         for bad in (data, dict(data, study_agreed=True, training_opt_in=True),
                     dict(data, study_agreed=True, participant_id=str(uuid4())),
@@ -129,7 +136,7 @@ class ApiTests(unittest.TestCase):
 
     def test_quality_flags_keep_personal_result(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.side_effect = [(None,), ("shared", None)]
+        db.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("shared", None)]
         data = dict(example(), consent="timing-v2", study_agreed=True)
         rows = data["session"]["trials"]
         for t in rows:
@@ -184,7 +191,11 @@ class ResearchTests(unittest.TestCase):
         self.assertIn("Predicted vs. observed", self.client.get("/research").text)
         db = reader.return_value.__enter__.return_value
         db.execute.return_value.fetchall.return_value = []
+        db.execute.return_value.fetchone.return_value = {"active_id": "v1-100-timing", "paused": False}
         summary = self.client.get("/research/sessions").json()
+        self.assertEqual(summary["monitor"]["active_id"], "v1-100-timing")
+        self.assertEqual(summary["monitor"]["evaluation"], 30)
+        self.assertEqual(summary["monitor"]["per_order"], 10)
         self.assertEqual(summary["sessions"], [])
         self.assertAlmostEqual(summary["synthetic"]["accuracy"], 78.54, places=2)
         self.assertNotIn("session_data", db.execute.call_args.args[0])

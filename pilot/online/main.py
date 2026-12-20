@@ -1,5 +1,6 @@
 """Invitation-only upload and a separately authenticated research dashboard."""
 import os
+import math
 import hashlib
 import json
 import re
@@ -18,7 +19,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, UUID4
 
 from esports_profiling.rl.pilot_report import load_weights, score_session
-from retrain import scheduled
+from esports_profiling.rl.adapt import verify_version
+from retrain import scheduled, training_connection
 from research import router, require_access
 
 root = Path(__file__).parent
@@ -156,9 +158,21 @@ def withdraw(authorization: str = Header("")):
     if not digest:
         raise HTTPException(403, "Use your personal study invitation.")
     with connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(230511)")
         if not db.execute("SELECT public.pilot_withdraw(%s)", (digest,)).fetchone()[0]:
             raise HTTPException(403, "Unknown invitation.")
     return {"withdrawn": True}
+
+
+@app.post("/api/withdraw-study")
+def withdraw_study(authorization: str = Header("")):
+    digest = personal_hash(authorization)
+    if not digest:
+        raise HTTPException(403, "Use your personal study invitation.")
+    with connect() as db:
+        if not db.execute("SELECT public.pilot_delete_study(%s)", (digest,)).fetchone()[0]:
+            raise HTTPException(403, "Unknown invitation.")
+    return {"deleted": True}
 
 
 @app.get("/api/ready")
@@ -166,7 +180,7 @@ def ready(invitation=Depends(invited)):
     _, order, allowed = invitation
     with connect() as db:
         available = db.execute("""select has_function_privilege(
-            'public.pilot_submit(text,uuid,text,boolean,text,jsonb,jsonb)','EXECUTE')""").fetchone()[0]
+            'public.pilot_monitored_submit(text,uuid,text,boolean,text,jsonb,jsonb,bigint,numeric[])','EXECUTE')""").fetchone()[0]
     if not available:
         raise HTTPException(503, "Collection unavailable.")
     return {"ready": True, "order": order, "can_opt_in": allowed}
@@ -220,6 +234,43 @@ def validate_trials(session):
     return taps, hashlib.sha256(json.dumps(log).encode()).hexdigest()
 
 
+def serve(session, snapshot, opted):
+    epoch, active, candidate, previous, prior = snapshot
+    v1 = collection["served_model_id"]
+    bad = []
+
+    def predict(version, artifact):
+        if version == v1:
+            report = score_session(session, conditions, model)
+            report.update(served_model_id=v1, fallback_reason=None)
+            return report
+        try:
+            verify_version(artifact, version, collection, model_hash)
+            report = score_session(session, conditions, model, candidate=artifact, base_model_hash=model_hash)
+            for gain in report["gains_pp"].values():
+                hit = report["hit_pct"]["standard"] + gain["predicted"]
+                if not math.isfinite(hit) or (report["served_model_id"] != v1 and not -1e-8 <= hit <= 100+1e-8):
+                    raise ValueError("Invalid hit forecast.")
+            return report
+        except (ValueError, KeyError, TypeError, IndexError, ArithmeticError):
+            bad.append(version)
+            return None
+
+    report = predict(active, candidate)
+    reference = predict(previous, prior) if previous and (opted or report is None) else None
+    shadow = None
+    if bad:
+        # Only the trainer can retire an incompatible version. Never trust a client-supplied ID.
+        with training_connection() as trainer:
+            trainer.execute("SELECT public.pilot_fault(%s,%s)", (epoch, bad))
+        if report is None:
+            report = reference or predict(v1, None)
+            report["fallback_reason"] = "invalid_forecast"
+    elif reference:
+        shadow = [reference["gains_pp"][k]["predicted"] for k in ("preview", "wide")]
+    return report, shadow
+
+
 @app.post("/api/session")
 def submit(data: Submission, invitation=Depends(invited)):
     digest, order, allowed = invitation
@@ -240,16 +291,8 @@ def submit(data: Submission, invitation=Depends(invited)):
     if not taps:
         reject("no_baseline", "No baseline responses were recorded. Restart the study.")
     with connect() as db:
-        candidate = db.execute("SELECT public.pilot_active()").fetchone()[0]
-        try:
-            report = score_session(session, conditions, model, candidate=candidate, base_model_hash=model_hash)
-        except (ValueError, TypeError, KeyError, ArithmeticError):
-            if candidate is None:
-                raise
-            report = score_session(session, conditions, model)
-            report["fallback_reason"] = "incompatible_model"
-        report.setdefault("served_model_id", collection["served_model_id"])
-        report.setdefault("fallback_reason", None)
+        snapshot = db.execute("SELECT * FROM public.pilot_serving()").fetchone()
+        report, shadow = serve(session, snapshot, data.training_opt_in)
         cue, sd = report["effective_estimates_cue_pct_motor_ms"]["standard"]
         report["baseline_responses"] = len(taps)
         report["outside_training_range"] = not (55 <= cue <= 95 and 10 <= sd <= 60)
@@ -257,9 +300,9 @@ def submit(data: Submission, invitation=Depends(invited)):
         report["unreliable_frames"] = report["rejected_trials"]/len(session["trials"]) > collection["max_invalid_fraction"]
         report.update(protocol_version=collection["protocol_version"], feature_version=collection["feature_version"],
                       base_model_hash=model_hash)
-        state, original = db.execute("SELECT * FROM public.pilot_submit(%s,%s,%s,%s,%s,%s,%s)",
+        state, original = db.execute("SELECT * FROM public.pilot_monitored_submit(%s,%s,%s,%s,%s,%s,%s,%s,%s::numeric[])",
                                      (digest, data.receipt, data.consent, data.training_opt_in,
-                                      fingerprint, Jsonb(session), Jsonb(report))).fetchone()
+                                      fingerprint, Jsonb(session), Jsonb(report), snapshot[0], shadow)).fetchone()
     if state == "conflict":
         raise HTTPException(409, "Receipt already used for a different submission.")
     if state in ("invalid_invite", "invalid_consent"):
@@ -271,6 +314,7 @@ def submit(data: Submission, invitation=Depends(invited)):
 def expire(authorization: str = Header("")):
     authorize(authorization, "CRON_SECRET")
     with connect() as db:
+        db.execute("SELECT pg_advisory_xact_lock(230511)")
         db.execute("select public.expire_timing_sessions()")
     return {"ok": True}
 

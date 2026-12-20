@@ -15,7 +15,7 @@ class Sandbox:
         self.conn = conn
         self.name = "validation_test_" + uuid4().hex
         conn.execute("CREATE SCHEMA " + self.name)
-        for script in ("schema", "reader", "step11", "step13", "step13", "model_registry", "model_registry"):
+        for script in ("schema", "reader", "step11", "step13", "step13", "model_registry", "monitor", "monitor"):
             sql = Path(f"pilot/online/{script}.sql").read_text(encoding="utf-8")
             self.execute(sql.replace("SCHEMA public", "SCHEMA "+self.name))
 
@@ -81,7 +81,8 @@ def check(db):
     db.execute("""UPDATE public.pilot_invites SET withdrawn_at=clock_timestamp()
                   WHERE participant_id=(SELECT participant_id FROM public.pilot_invites
                   WHERE study_group='development' LIMIT 1)""")
-    assert advance()["failed"] == ["stale_snapshot"]
+    assert db.execute("""SELECT verdict FROM public.pilot_validation
+                         ORDER BY round_id DESC LIMIT 1""").fetchone()[0]["failed"] == ["stale_snapshot"]
     assert db.execute("SELECT count(*) FROM public.pilot_validation WHERE decided_at IS NOT NULL").fetchone()[0] == 3
 
 

@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 import torch
 
-from esports_profiling.rl.adapt import apply_candidate, develop, _fit, _folds
+from esports_profiling.rl.adapt import apply_candidate, develop, _fit, _folds, verify_version, version_id
 from esports_profiling.rl.infer import CHECKPOINT
 from esports_profiling.rl.pilot_report import score_session
 from esports_profiling.rl.telemetry import timing_features
@@ -41,6 +41,20 @@ class AdaptationTests(unittest.TestCase):
         artifact["features"].reverse()
         with self.assertRaises(ValueError):
             apply_candidate(artifact, "hash", 65, [10, 8], True)
+
+    def test_serving_rejects_tampering_and_nonfinite_predictions(self):
+        model = dict(self.artifact, source="human")
+        model["model_id"] = version_id(model)
+        settings = self.config["collection"]
+        verify_version(model, model["model_id"], settings, "hash")
+        for invalid in [None, dict(model, heads={}), dict(model, source="synthetic"),
+                        dict(model, protocol_version="old")]:
+            with self.assertRaises(ValueError):
+                verify_version(invalid, model["model_id"], settings, "hash")
+        head = json.loads(json.dumps(model))
+        head["heads"]["wide"]["scale"][0] = 1e-320
+        with self.assertRaises(ArithmeticError):
+            apply_candidate(head, "hash", 60., [5., 1.], True)
 
     def test_fold_isolation_and_constant_feature(self):
         x = np.column_stack((self.v1[:, 0], self.hits))

@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import tomllib
 from time import time
 from uuid import UUID
 
@@ -15,6 +16,8 @@ from psycopg.rows import dict_row
 from pydantic import BaseModel, SecretStr
 
 root = Path(__file__).parent
+config = tomllib.loads((root / "rl.toml").read_text(encoding="utf-8"))
+policy = config["promotion"]
 router = APIRouter(prefix="/research")
 COOKIE = "__Host-pilot-research"
 TTL = 1800
@@ -82,9 +85,14 @@ def sessions(deadline: int = Depends(require_access)):
     with reader() as db:
         rows = db.execute("SELECT * FROM public.pilot_dashboard ORDER BY created_at DESC, receipt").fetchall()
         pending = db.execute("SELECT * FROM public.pilot_progress").fetchall()
+        monitor = db.execute("SELECT * FROM public.pilot_monitor").fetchone()
+        monitor.update(auto_promote=os.getenv("AUTO_PROMOTE") == "true",
+                       minimum=config["adaptation"]["minimum_participants"],
+                       evaluation=max(policy["minimum_evaluation"],policy["powered_minimum"]),
+                       per_order=policy["minimum_per_order"])
         counts = db.execute("""SELECT reason, sum(total)::bigint AS total FROM public.pilot_counts
                                WHERE day > current_date-90 GROUP BY reason ORDER BY reason""").fetchall()
-    return {"sessions": rows, "rejections": counts, "pending": pending,
+    return {"sessions": rows, "monitor": monitor, "rejections": counts, "pending": pending,
             "synthetic": json.loads((root / "benchmark.json").read_text()),
             "seconds_left": max(0, int(deadline - time()))}
 

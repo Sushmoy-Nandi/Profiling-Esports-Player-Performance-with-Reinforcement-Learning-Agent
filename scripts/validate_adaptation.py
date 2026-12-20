@@ -69,6 +69,11 @@ def load_group(db, group, members, config):
     return selected, [expected[r[0]] for r in selected]
 
 
+def track_members(db, rid, model_id, members):
+    db.execute("""INSERT INTO public.pilot_members(round_id,model_id,receipt)
+                  SELECT %s,%s,unnest(%s::uuid[])""", (rid, model_id, [m[1] for m in members]))
+
+
 def open_round(db, config, cutoff, previous, active):
     members = cohort(db, "development", cutoff)
     n = len(members)
@@ -95,6 +100,9 @@ def open_round(db, config, cutoff, previous, active):
     candidate, summary = run(rows, "human", config, WEIGHTS, prepared=data)
     if candidate is None:
         return dict(wait, reason=summary["reason"])
+    if db.execute("""SELECT 1 FROM public.model_versions
+                     WHERE model_id=%s AND disabled_reason IS NOT NULL""", (candidate["model_id"],)).fetchone():
+        return dict(wait, reason="retired_candidate")
     frozen = freeze(candidate, data, config, candidate["base_model_hash"], active)
     frozen["config"] = config
     frozen["development_metrics"] = summary["metrics"]
@@ -106,6 +114,7 @@ def open_round(db, config, cutoff, previous, active):
     rid = db.execute("""INSERT INTO public.pilot_validation(cutoff,frozen,snapshot_hash)
                         VALUES (%s,%s,%s) RETURNING round_id""",
                      (cutoff, Jsonb(frozen), digest(frozen))).fetchone()[0]
+    track_members(db, rid, candidate["model_id"], members)
     return dict(decision="WAIT", reason="candidate_frozen", round_id=rid, development=n,
                 candidate_id=candidate["model_id"], minimum=max(policy["minimum_evaluation"], policy["powered_minimum"]))
 
@@ -146,6 +155,7 @@ def finish_round(db, record, config, tests, active):
             or cohort(db, "evaluation", frozen_at, rid)[:len(orders)] != selected
             or hashlib.sha256(WEIGHTS.read_bytes()).hexdigest() != base):
         return dict(decision="KEEP", failed=["eligibility_changed"])
+    track_members(db, rid, frozen["candidate"]["model_id"], selected)
     result["cohort_hash"] = fingerprint(selected)
     return result
 

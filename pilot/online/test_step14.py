@@ -59,6 +59,8 @@ def replay(db):
     assert pointer() == (frozen["candidate_id"], v1)
     artifact = db.execute("SELECT public.pilot_active()").fetchone()[0]
     assert artifact["model_id"] == frozen["candidate_id"]
+    from test_step15 import exercise
+    exercise(db, artifact, run)
     try:
         check_candidate(dict(artifact, model_id="edited"), main.config, main.model_hash)
     except ValueError:
@@ -107,7 +109,13 @@ if __name__ == "__main__":
         try:
             if local:
                 db.execute("CREATE ROLE pilot_writer; CREATE ROLE pilot_reader; CREATE ROLE pilot_trainer")
-                check(Sandbox(db))
+                sandbox = Sandbox(db)
+                with db.transaction(force_rollback=True):
+                    sandbox.execute(Path("pilot/online/test_step11.sql").read_text(encoding="utf-8"))
+                with psycopg.connect(local) as contender:
+                    contender.execute("SELECT pg_advisory_xact_lock(230513)")
+                    assert advance(sandbox, main.config, date(2027,1,4))["reason"] == "busy"
+                check(sandbox)
             replay(Sandbox(db))
             print("Registry replay, rollback, serving parity and duplicate checks passed.")
         finally:

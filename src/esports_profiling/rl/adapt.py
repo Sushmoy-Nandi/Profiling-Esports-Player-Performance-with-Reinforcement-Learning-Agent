@@ -30,8 +30,27 @@ def _correct(head, x):
             or not np.isfinite(intercept) or (params[1] <= 0).any()):
         raise ValueError("Invalid adaptation coefficients.")
     mean, scale, coef = params
-    gain = x[:, 0] + intercept + ((x - mean) / scale) @ coef
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        gain = x[:, 0] + intercept + ((x - mean) / scale) @ coef
+    if not np.isfinite(gain).all():
+        raise ValueError("Non-finite gain.")
     return np.clip(gain, -x[:, 1], 100 - x[:, 1])
+
+
+def version_id(artifact):
+    fields = {k: v for k, v in artifact.items() if k != "model_id"}
+    checksum = hashlib.sha256(json.dumps(fields, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    return f"v2-{fields['source']}-{checksum[:16]}"
+
+
+def verify_version(candidate, expected, collection, base_hash):
+    if (not isinstance(candidate, dict) or candidate["source"] != "human"
+            or expected != candidate["model_id"] or expected != version_id(candidate)
+            or candidate["base_model_id"] != collection["served_model_id"]
+            or any(candidate[k] != collection[k] for k in ("protocol_version","feature_version"))):
+        raise ValueError("Incompatible model version.")
+    # Check both heads even when a particular baseline is out of range.
+    apply_candidate(candidate, base_hash, 50., [0., 0.], True)
 
 
 def apply_candidate(candidate, base_model_hash, hit_pct, v1, supported):
@@ -136,8 +155,7 @@ def develop(ids, hit_pct, v1, observed, supported, config, base_hash, source):
                     base_model_id=collection["served_model_id"], base_features=list(TIMING_FEATURES),
                     protocol_version=collection["protocol_version"], feature_version=collection["feature_version"],
                     features=FEATURES, targets=TARGETS, heads=heads)
-    digest = hashlib.sha256(json.dumps(artifact, sort_keys=True, allow_nan=False).encode()).hexdigest()
-    artifact["model_id"] = f"v2-{source}-{digest[:16]}"
+    artifact["model_id"] = version_id(artifact)
     summary = dict(participants=n, fallback_count=int((~ok).sum()), folds=folds,
                    metrics={name: metrics(pred, y, config["transfer"]["tie_pp"])
                             for name, pred in predictions.items()})

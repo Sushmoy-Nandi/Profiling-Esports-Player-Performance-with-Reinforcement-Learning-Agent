@@ -22,7 +22,7 @@ SELECT created_at, receipt, report->>'order' AS block_order,
 FROM public.pilot_sessions ORDER BY created_at DESC;
 ```
 
-To withdraw from model use, reopen the personal link and expand **Withdraw permission for model improvement**. Confirm withdrawal. It immediately excludes all linked sessions from future training and evaluation and prevents new opt-ins on this code. Prior reports remain available for the original study. For a lost or expired link the study owner can verify the receipt and set `withdrawn_at` on the associated `pilot_invites` row. For full deletion requests, verify the receipt and delete the requested records and private exports. The eligibility view reflects deletions immediately. The daily 04:00 UTC cleanup removes sessions after 90 days and expired invitation mappings once no sessions depend on them. Check logs for failures.
+To withdraw from model use, reopen the personal link and expand **Manage consent and study records**. Confirm withdrawal. It immediately excludes all linked sessions from future training and evaluation and prevents new opt-ins on this code. Prior reports remain available for the original study. For a lost or expired link the study owner can verify the receipt and set `withdrawn_at` on the associated `pilot_invites` row. Use **Leave study and delete sessions** to delete all records tied to that personal link. For requests without a link, verify the receipt and delete the requested records and private exports. The eligibility view reflects deletions immediately. The daily 04:00 UTC cleanup removes sessions after 90 days and expired invitation mappings once no sessions depend on them. Check logs for failures.
 
 ## Step 11 eligibility and quality
 
@@ -81,11 +81,11 @@ For a new installation apply [step13.sql](online/step13.sql) after Step 11. Run 
 
 Vercel calls `GET /api/retrain` every Monday at 06:00 UTC with the production cron secret. The daily expiry job remains at 04:00 UTC. A transaction lock prevents concurrent runs and a UTC Monday key prevents duplicate decisions. A failed transaction can be retried. When enabled, a successful check consumes the week even when the outcome is `WAIT`.
 
-The trainer reads nine baseline features, outcomes and eligibility metadata from `pilot_training`. It never receives the raw trial logs. A pending candidate stays frozen in `pilot_validation`. The weekly job checks the consent snapshot, base weights, serving version and validation criteria before activating a candidate. The version registry holds JSON coefficients and aggregate metrics. FastAPI reads the active version once on submission, and the stored report retains the actual model ID. Expiry and withdrawal exclude data from subsequent fits. They do not undo earlier training.
+The trainer reads nine baseline features, outcomes and eligibility metadata from `pilot_training`. It never receives the raw trial logs. A pending candidate stays frozen in `pilot_validation`. The weekly job checks the consent snapshot, base weights, serving version and validation criteria before activating a candidate. The version registry holds JSON coefficients and aggregate metrics. FastAPI reads the active version once on submission, and the stored report retains the actual model ID. Expiry and withdrawal exclude data from subsequent fits. Affected versions are retired as described in Step 15.
 
 ### Release procedure
 
-1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
+1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql) and [monitor.sql](online/monitor.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
 2. Use the **pilot-release** artifact of the passing **Pilot CI** run for the intended main commit. CI runs the unit tests, leakage and parity checks, API tests and disposable PostgreSQL replay without production credentials. Extract the artifact into a clean directory linked to the existing Vercel project. Local builds lack the CI manifest and cannot commit weekly runs.
 3. Bootstrap V1 once, from the repository root with owner credentials in the local environment and the tested bundle under `build/online`. Check that its V1 hash matches the existing deployment. Run the following in Python.
 
@@ -109,6 +109,28 @@ SELECT active_id, previous_id FROM public.active_model;
 SELECT week_start, completed_at, result FROM public.training_runs ORDER BY week_start DESC LIMIT 5;
 ```
 
+## Step 15 · Monitoring and rollback
+
+Apply [monitor.sql](online/monitor.sql) after the registry migration and before deploying the tested API. The initial deployment starts on V1 with no previous model. The dashboard shows the deployment, promotion switch, last check and most recent decision separately. Validation errors, agreement and regret refer to the group held out for that decision. A pending cohort exposes counts only. **Served version** filters the historical session list, overview and summary CSV. The original report, including any fallback, is retained on an exact retry.
+
+When a previous model exists, FastAPI scores both on the same baseline. Neon stores the comparison privately only for a consenting, eligible first session. Every 20 new participants under the same pair of versions form a separate batch. Each contributes the mean absolute error of the two gain predictions. A batch MAE more than 1 percentage point worse than the previous version triggers rollback and pauses promotions. A difference of exactly 1 pp does not. The threshold is provisional. Pending evaluation results stay hidden on the dashboard until that round closes.
+
+The API checks model identity, schema, coefficients and forecasts. A failed version is disabled. The previous valid model takes over, with bundled V1 as the last fallback. A normal out-of-range profile uses V1 without disabling a healthy model. Storage failure still requires a retry with the same receipt. A rollback event records model IDs and the reason. Earlier sessions retain the prediction they received.
+
+The restricted `pilot_members` table links the training and selected evaluation receipts to each candidate. Withdrawing model permission erases that participant's links and shadow forecasts and removes them from training. Affected pending candidates are cancelled and affected serving versions are retired. The original report remains for the study until deletion or expiry. Leaving the study deletes the sessions and invitation. The daily 90-day cleanup also removes expired sessions and triggers retirement. Aggregates and retired registry records are kept for audit. Deleting a session does not erase private downloads held outside Neon.
+
+### Operator controls
+
+Use the database owner locally with the tested weights in `build/online`. Review the dashboard before running either command. Replace the example ID with the exact current ID. A stale ID aborts the operation.
+
+```powershell
+python -m scripts.pilot_control rollback --expect v2-human-EXAMPLE
+# After investigating the alert, verify the current version again.
+python -m scripts.pilot_control resume --expect v1-100-timing
+```
+
+Rollback disables the failed ID and pauses promotion. Resume clears the database pause only. Setting production `AUTO_PROMOTE=false` and redeploying the same verified bundle keeps scheduled runs in dry-run mode even after resume. Safety rollback and withdrawal remain active. No rollback controls are exposed to the browser.
+
 ## Private research dashboard
 
 Open [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) with the researcher password. Keep this password separate from invitations. Sign out when finished. The secure browser cookie expires after 30 minutes. The overview checks for completed sessions every minute while visible. It shows eligible participant counts by order and the exclusion reasons.
@@ -129,7 +151,7 @@ python scripts/build_pilot.py
 python pilot/online/test_api.py
 ```
 
-For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql) and [model_registry.sql](online/model_registry.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
+For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql) and [monitor.sql](online/monitor.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
 
 ## Run a device check
 

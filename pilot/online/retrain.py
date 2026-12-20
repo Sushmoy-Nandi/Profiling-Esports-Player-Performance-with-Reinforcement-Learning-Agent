@@ -9,7 +9,7 @@ import numpy as np
 import psycopg
 from psycopg.types.json import Jsonb
 
-from esports_profiling.rl.adapt import apply_candidate
+from esports_profiling.rl.adapt import apply_candidate, verify_version
 from esports_profiling.rl.pilot_report import baseline_forecast, load_weights, score_session
 from esports_profiling.rl.telemetry import TIMING_FEATURES
 from esports_profiling.rl.validate_adaptation import digest
@@ -42,11 +42,7 @@ def verified_release():
 def check_candidate(candidate, config, base_hash):
     """Replay a supported synthetic session through the same scorer used on upload."""
     saved = json.loads(json.dumps(candidate, allow_nan=False))
-    fields = {k: v for k, v in saved.items() if k != "model_id"}
-    checksum = hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
-    if (saved["source"] != "human" or saved["model_id"] != "v2-human-" + checksum
-            or saved["base_model_id"] != config["collection"]["served_model_id"]):
-        raise ValueError("Candidate identity mismatch.")
+    verify_version(saved, candidate["model_id"], config["collection"], base_hash)
     model = load_weights(WEIGHTS)
     conditions = config["pilot"]["conditions"]
     taps = np.where(np.arange(1, 101) % 4 == 0, 60., 0.)
@@ -74,7 +70,8 @@ def advance(db, config, week):
     if db.execute("SELECT 1 FROM public.training_runs WHERE week_start=%s", (week,)).fetchone():
         return dict(decision="SKIP", reason="already_checked")
     db.execute("SET LOCAL lock_timeout='5s'")
-    current, active, base = db.execute("""SELECT active_id, artifact, base_hash
+    db.execute("SELECT pg_advisory_xact_lock(230511)")
+    current, active, base, paused = db.execute("""SELECT active_id, artifact, base_hash, paused
         FROM public.active_model a JOIN public.model_versions ON model_id=active_id
         FOR UPDATE OF a""").fetchone()
     if base != hashlib.sha256(WEIGHTS.read_bytes()).hexdigest():
@@ -85,7 +82,10 @@ def advance(db, config, week):
         check_candidate(frozen["candidate"], settings, base)
         return True
 
-    result = cycle(db, config, tests=serving_test, active=active)
+    if paused:
+        result = dict(decision="WAIT", reason="promotion_paused")
+    else:
+        result = cycle(db, config, tests=serving_test, active=active)
     if result.get("reason") == "candidate_frozen" or result["decision"] == "ACTIVATE":
         cutoff, frozen = db.execute("""SELECT cutoff, frozen FROM public.pilot_validation
                                        WHERE round_id=%s""", (result["round_id"],)).fetchone()
@@ -111,12 +111,16 @@ def advance(db, config, week):
     return result
 
 
+def training_connection():
+    return psycopg.connect(os.environ["TRAINING_DATABASE_URL"].strip(), connect_timeout=8,
+                           sslmode="verify-full", sslrootcert=certifi.where(), prepare_threshold=None)
+
+
 def scheduled(config):
     dry_run = os.getenv("AUTO_PROMOTE") != "true"
     if not dry_run and not verified_release():
         raise ValueError("Untested bundle.")
-    with psycopg.connect(os.environ["TRAINING_DATABASE_URL"].strip(), connect_timeout=8,
-                         sslmode="verify-full", sslrootcert=certifi.where(), prepare_threshold=None) as db:
+    with training_connection() as db:
         with db.transaction(force_rollback=dry_run):
             week = db.execute("SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date").fetchone()[0]
             result = advance(db, config, week)

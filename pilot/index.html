@@ -54,11 +54,12 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
     </div>
     <p id="reportOnly" hidden>Report only. This invitation does not allow model training or evaluation.</p>
     <details id="manage" hidden>
-      <summary>Withdraw permission for model improvement</summary>
+      <summary>Manage consent and study records</summary>
       <p>Reopen your personal link to withdraw. This excludes all sessions on this link from future
-      training and evaluation. Earlier model updates may persist until replacement.
-      To delete the study records too, send your receipt to the person who invited you.</p>
+      training and evaluation. Affected models are retired. Your original study reports remain until expiry unless you also delete them.</p>
       <button id="withdraw">Withdraw model permission</button>
+      <p>Leaving the study permanently deletes all sessions on this link and disables the invitation.</p>
+      <button id="leave" disabled>Leave study and delete sessions</button>
     </details>
   </section>
   <div id="track"><div id="note" hidden></div><div id="keys"><span>F · Left</span><span>J · Right</span></div></div>
@@ -122,8 +123,8 @@ async function checkPersonalLink(){
     const info=await readiness();
     el("optional").hidden=!info.can_opt_in;
     el("reportOnly").hidden=info.can_opt_in;
-    el("manage").hidden=!info.can_opt_in;
-    el("withdraw").disabled=false;
+    el("withdraw").disabled=!info.can_opt_in;
+    el("leave").disabled=false;
     agree.disabled=false;
   }catch(error){statusLine.textContent=error.message+" Reload this page to retry."}
 }
@@ -134,12 +135,22 @@ el("withdraw").onclick=async()=>{
     const r=await fetch("/api/withdraw",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
     if(!r.ok)throw new Error();
     optIn.checked=false;
-    el("optional").hidden=el("manage").hidden=true;
+    el("optional").hidden=true;
     el("reportOnly").hidden=false;
     statusLine.textContent="Permission withdrawn. Sessions on this link are now report only.";
   }catch{statusLine.textContent="Withdrawal unconfirmed. Retry or contact the study owner.";el("withdraw").disabled=false}
   agree.disabled=false;
   start.disabled=!agree.checked;
+};
+el("leave").onclick=async()=>{
+  if(!confirm("Permanently delete every session on this personal link and disable it? This cannot be undone."))return;
+  start.disabled=agree.disabled=el("withdraw").disabled=el("leave").disabled=true;
+  try{
+    const r=await fetch("/api/withdraw-study",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw new Error();
+    el("notice").hidden=true;
+    statusLine.textContent="Your sessions have been deleted. This invitation is now closed.";
+  }catch{statusLine.textContent="Deletion unconfirmed. Reload or contact the study owner with your receipt."}
 };
 async function upload() {
   el("retry").hidden = true;

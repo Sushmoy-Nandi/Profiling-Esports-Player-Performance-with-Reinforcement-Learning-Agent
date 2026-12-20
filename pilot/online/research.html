@@ -37,6 +37,14 @@ tbody tr:hover{background:#f6fafb}.num td:not(:first-child),.num th:not(:first-c
 details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 #review{accent-color:var(--teal)}#issued input{width:min(100%,580px)}
 #issued{margin-top:12px}#issued input{font-family:monospace}
+.registry{border-top:3px solid var(--teal)}
+.versions{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;gap:12px;margin:16px 0}
+.versions strong{display:block;font-size:15px;overflow-wrap:anywhere}
+.versions small{display:block;margin-bottom:3px}
+#run{border-top:1px solid var(--line);padding-top:12px}
+#monitorHint{margin:10px 0 0}
+#version{max-width:100%}
+@media(max-width:880px){.versions{grid-template-columns:1fr 1fr}.versions strong{font-size:14px}}
 </style>
 <header><nav>
 <div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path stroke="#48d6bc" stroke-width="6" d="M3 9V20M14 0V28M25 5V23"/></svg>Timing Lab <span class="tag">Two-lane rhythm study</span></div>
@@ -49,6 +57,19 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <div><h1>Research dashboard</h1><p>Gameplay and model forecasts from completed sessions</p></div>
 <div class="tools"><button id="refresh">↻ Refresh</button><button id="export" class="primary" disabled>Download summary CSV</button></div>
 </div>
+<article class="sub registry" aria-labelledby="modelTitle">
+<div class="row"><h2 id="modelTitle">Model monitoring</h2><span class="badge" id="promotion">Checking status…</span></div>
+<div class="versions">
+<div><small>Active version</small><strong id="active">—</strong></div>
+<div><small>Previous version</small><strong id="previous">—</strong></div>
+<div><small>Eligible participants</small><strong id="total">—</strong></div>
+<div><small>Current comparison batch</small><strong id="paired">—</strong></div>
+</div>
+<p id="run"></p><p id="monitorHint" class="warning" hidden></p>
+<p id="batch" hidden></p>
+<p id="verdict" class="hint" hidden></p>
+<div class="table" id="validation" hidden><table class="num"><thead><tr><th>Latest validation</th><th>MAE</th><th>RMSE</th><th>Agreement</th><th>Regret</th></tr></thead><tbody id="results"></tbody></table></div>
+</article>
 <article class="sub">
 <div class="row"><h2>Participant invitations</h2><span class="badge" id="eligible">Checking eligibility…</span></div>
 <p id="counts"></p>
@@ -62,6 +83,8 @@ Links expire in 90 days. The server assigns the next block order. Device checks 
 <p id="issuedStatus" role="status"></p>
 </details>
 </article>
+<div class="row sub"><h2>Session analysis</h2>
+<label>Served version <select id="version"><option value="">All versions</option></select></label></div>
 <div class="grid stats" id="metrics" aria-live="polite"></div>
 <div class="grid pair">
 <article><h2>Predicted vs. observed gain</h2><p>Change in hit rate from baseline, in percentage points</p>
@@ -73,7 +96,7 @@ Links expire in 90 days. The server assigns the next block order. Device checks 
 <div class="hint" id="repeat"></div></article></div>
 <article class="sub"><div class="row"><h2 id="sessionTitle">Sessions</h2><div class="tools"><input type="search" id="search" placeholder="Search receipt…" aria-label="Search by receipt">
 <select id="filter" aria-label="Filter sessions"><option value="">All sessions</option><option value="eligible">Eligible only</option><option value="A">Order A</option><option value="B">Order B</option><option value="flag">Outside training range</option></select></div></div>
-<div class="table"><table><thead><tr><th>Receipt</th><th>Model use</th><th>Local time</th><th>Order</th><th>Hit rate</th><th>Cue reliability</th><th>Motor SD</th><th>Predicted</th><th>Observed</th><th>Range</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="table"><table><thead><tr><th>Receipt</th><th>Model use</th><th>Local time</th><th>Order</th><th>Served version</th><th>Hit rate</th><th>Cue reliability</th><th>Motor SD</th><th>Predicted</th><th>Observed</th><th>Range</th></tr></thead><tbody id="rows"></tbody></table></div>
 <div id="empty" role="status">Loading sessions…</div></article>
 <footer>Each receipt represents one session. Overview metrics use eligible first sessions in development. The list and CSV can include report-only records and completed evaluation rounds. A difference of 2 pp or less counts as a tie. Model outputs are experimental estimates.</footer>
 </section>
@@ -176,11 +199,48 @@ function draw(eligible){
   }
   $("plot").innerHTML=svg+"</g></svg>";
 }
+let latest;
+function monitor(m){
+  $("active").textContent=m.active_id;
+  $("previous").textContent=m.previous_id||"None yet";
+  $("total").textContent=m.eligible;
+  $("paired").textContent=m.previous_id?m.paired+" / 20":"No prior version";
+  const paused=m.paused||!m.auto_promote;
+  $("promotion").className="badge"+(paused?" flag":"");
+  $("promotion").textContent=m.paused?"Promotion paused":m.auto_promote?"Auto-promotion on":"Dry run only";
+  const when=t=>new Date(t).toLocaleString();
+  function reason(r){
+    if(r.failed?.length)return r.failed.join(", ").replaceAll("_"," ");
+    if(r.decision==="ACTIVATE")return "All checks passed";
+    if(r.reason==="development_size")return r.participants+" / "+r.minimum+" development participants"+
+      (r.new_required?" · "+r.new_development+" / "+r.new_required+" new":"");
+    if(r.reason==="evaluation_size")return r.participants+" / "+r.minimum+" evaluation participants";
+    if(r.reason==="candidate_frozen")return "Candidate frozen for independent evaluation";
+    return (r.reason||"").replaceAll("_"," ");
+  }
+  const last=m.last_run,decision=m.last_decision;
+  $("run").textContent=last?"Last check · "+when(last.at)+" · "+last.result.decision+" · "+reason(last.result):"First check pending · Mondays at 06:00 UTC";
+  $("monitorHint").hidden=!m.alert;
+  if(m.alert)$("monitorHint").textContent="Last safety event · "+when(m.alert.occurred_at)+" · "+m.alert.reason.replaceAll("_"," ")+" · "+m.alert.model_id+" → "+m.alert.comparison_id;
+  $("batch").hidden=!m.batch;
+  if(m.batch)$("batch").textContent="Last 20 paired sessions · "+m.batch.model_id+" MAE "+pp(m.batch.active_mae)+" vs "+m.batch.comparison_id+" "+pp(m.batch.previous_mae)+" · "+when(m.batch.occurred_at);
+  $("verdict").hidden=!decision;
+  const r=decision?.result;
+  if(r)$("verdict").textContent="Last decision · "+when(decision.at)+" · "+r.decision+" · "+reason(r)+
+    (r.interval_pp?" · MAE improvement "+pp(r.mae_improvement_pp)+" (95% interval "+r.interval_pp.map(pp).join(" to ")+")":"");
+  $("results").replaceChildren();$("validation").hidden=!r?.metrics;
+  if(r?.metrics)for(const [key,label] of [["active","Active at test"],["candidate","Candidate"],["v1","V1"],["hit_only","Hit rate only"]]){
+    const v=r.metrics[key];
+    row("results",[label+(r[key+"_id"]?" · "+r[key+"_id"]:""),pp(v.mae_pp),pp(v.rmse_pp),pct(v.agreement_pct),pp(v.regret_pp)]);
+  }
+}
+const versionOf=s=>s.report.served_model_id||"legacy";
+const matchesVersion=s=>!$("version").value||versionOf(s)===$("version").value;
 function overview(bench,rejections=[]){
   const eligible=sessions.filter(s=>s.eligibility==="eligible" && s.study_group==="development");
-  const data=eligible.map(flat),n=data.length;
-  const a=data.filter(d=>d.order==="A").length;
-  $("eligible").textContent=n+" development · A "+a+" / B "+(n-a);
+  const selected=eligible.filter(matchesVersion),data=selected.map(flat),n=data.length;
+  const a=eligible.filter(s=>s.report.order==="A").length;
+  $("eligible").textContent=eligible.length+" / "+latest.monitor.minimum+" development · A "+a+" / B "+(eligible.length-a);
   const counts={};
   for(const s of sessions)if(s.eligibility!=="eligible")counts[s.eligibility]=(counts[s.eligibility]||0)+1;
   const why=[...Object.entries(counts),...rejections.map(x=>[x.reason,x.total])];
@@ -189,7 +249,7 @@ function overview(bench,rejections=[]){
   const m=n?{mae:mean(errors),rmse:Math.sqrt(mean(errors.map(x=>x*x))),
     accuracy:100*mean(data.map(d=>Number(d.predicted===d.observed))),
     preview:mean(data.map(d=>d.preview_error_pp)),wide:mean(data.map(d=>d.wide_error_pp))}:{};
-  cards("metrics",[["Eligible participants",n,sessions.length+" completed sessions"],
+  cards("metrics",[["Eligible development",n,sessions.filter(matchesVersion).length+" visible sessions"],
     ["Decision agreement",pct(m.accuracy),"Preview, window or tie"],["Mean absolute error",pp(m.mae),"Across both changes"],
     ["Root mean squared error",pp(m.rmse),"Across both changes"]]);
   $("comparison").replaceChildren();
@@ -199,11 +259,11 @@ function overview(bench,rejections=[]){
   }
   $("ref").textContent=bench.runs.toLocaleString()+" simulated runs · "+bench.profiles+" held-out Q-learning profiles";
   $("repeat").textContent=n?"Mean absolute retest change · Cue reliability "+pp(mean(data.map(d=>d.cue_change_pp)))+" · Motor SD "+ms(mean(data.map(d=>d.motor_change_ms))):"Baseline and retest differences will appear after the first session.";
-  draw(eligible);list();
+  draw(selected);list();
 }
 function filtered(){
   const q=$("search").value.trim().toLowerCase(),f=$("filter").value;
-  return sessions.filter(s=>s.receipt.includes(q)&&(!f||s.eligibility===f||(f==="flag"?s.report.outside_training_range:s.report.order===f)));
+  return sessions.filter(s=>matchesVersion(s)&&s.receipt.includes(q)&&(!f||s.eligibility===f||(f==="flag"?s.report.outside_training_range:s.report.order===f)));
 }
 function list(){
   const data=filtered();
@@ -217,7 +277,7 @@ function list(){
     link.className="link";link.title=s.receipt;link.textContent=s.receipt.slice(0,8);link.onclick=()=>openSession(s,link);
     badge.className=d.outside_range?"badge flag":"badge";badge.textContent=d.outside_range?"Outside":"Within";
     const usage = d.eligibility==="eligible" ? d.group : d.eligibility.replaceAll("_"," ");
-    row("rows",[link,usage,date(s),d.order,pct(d.baseline_pct),pct(d.cue_pct),ms(d.motor_sd_ms),d.predicted,d.observed,badge]);
+    row("rows",[link,usage,date(s),d.order,versionOf(s),pct(d.baseline_pct),pct(d.cue_pct),ms(d.motor_sd_ms),d.predicted,d.observed,badge]);
   }
 }
 function trials(){
@@ -236,7 +296,7 @@ function show(s){
   $("name").textContent="Session "+s.receipt.slice(0,8);
   $("receipt").textContent=s.receipt+" · "+date(s)+" · Order "+d.order+" · Consent "+s.consent;
   $("receipt").textContent+=" · "+d.eligibility.replaceAll("_"," ")+" · "+(d.group||"unassigned")+" · "+(d.served_model_id||"legacy")+
-    (d.unusual_timing?" · Unusual timing":"")+(d.unreliable_frames?" · Unreliable frames":"");
+    (d.fallback_reason?" · Fallback "+d.fallback_reason.replaceAll("_"," "):"")+(d.unusual_timing?" · Unusual timing":"")+(d.unreliable_frames?" · Unreliable frames":"");
   $("flag").hidden=!d.outside_range;
   cards("profile",[["Baseline hit rate",pct(d.baseline_pct),d.baseline_responses+" / 100 responses"],
     ["Cue reliability",pct(d.cue_pct),"Estimated from baseline"],["Motor variability",ms(d.motor_sd_ms),"Estimated standard deviation"],
@@ -266,6 +326,7 @@ function csv(name,rows){
 $("export").onclick=()=>csv("timing-sessions.csv",filtered().map(flat));
 $("trialsCsv").onclick=()=>csv(current.receipt+".csv",current.session_data.trials.map(t=>({receipt:current.receipt,...t,offset_ms:t.key_ms==null?null:t.key_ms-t.beat_ms})));
 $("json").onclick=()=>download(current.receipt+".json",JSON.stringify(current,null,2),"application/json");
+$("version").onchange=()=>overview(latest.synthetic,latest.rejections);
 $("search").oninput=list;$("filter").onchange=list;$("block").onchange=trials;
 function message(text=""){$("alert").textContent=text;$("alert").hidden=!text}
 async function get(path){
@@ -288,10 +349,17 @@ async function refresh(){
     const data=await get("");
     clearTimeout(expiry);
     expiry=setTimeout(()=>location.replace("/research"),(data.seconds_left+1)*1000);
+    latest=data;
+    monitor(data.monitor);
     const pending=data.pending?.[0];
     $("pending").hidden=!pending;
-    if(pending)$("pending").textContent="Round "+pending.round_id+" · New participants enter evaluation. "+pending.total+" eligible (A "+pending.a+" / B "+pending.b+"). Results stay hidden until the decision.";
-    sessions=data.sessions;overview(data.synthetic,data.rejections);message();
+    if(pending)$("pending").textContent="Round "+pending.round_id+" · New participants enter evaluation. "+pending.total+" / "+data.monitor.evaluation+" eligible · A "+pending.a+" · B "+pending.b+" · At least "+data.monitor.per_order+" per order. Results stay hidden until the decision.";
+    sessions=data.sessions;
+    const versions=new Set([data.monitor.active_id,data.monitor.previous_id,...sessions.map(versionOf)].filter(Boolean)),v=$("version");
+    const keep=v.value;
+    v.replaceChildren(new Option("All versions",""),...[...versions].map(id=>new Option(id,id)));
+    if(versions.has(keep))v.value=keep;
+    overview(data.synthetic,data.rejections);message();
     $("fresh").textContent="Updated "+new Date().toLocaleTimeString();
   }catch(e){message(e.message);if(!sessions.length)$("empty").textContent="Data unavailable."}
   finally{loading=$("refresh").disabled=false}
