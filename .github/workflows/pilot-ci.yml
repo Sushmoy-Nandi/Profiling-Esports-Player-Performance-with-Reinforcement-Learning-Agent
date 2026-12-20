@@ -31,7 +31,9 @@ jobs:
       - name: Test recovery, leakage controls and promotion criteria
         run: python -m unittest discover -s tests
       - name: Build pilot and compare 256 NumPy predictions against PyTorch
-        run: python scripts/build_pilot.py
+        run: |
+          python scripts/build_pilot.py
+          echo 'eda1f781282513551e4db57b8f82406c553c592b952bbf13f0d5f1f85e0c2498  build/online/weights.npz' | sha256sum --check
       - name: Exercise the staged API
         run: python pilot/online/test_api.py
       - name: Replay synthetic cohorts in disposable PostgreSQL

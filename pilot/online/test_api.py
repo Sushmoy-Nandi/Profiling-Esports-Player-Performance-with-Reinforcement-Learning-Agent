@@ -35,7 +35,7 @@ class ApiTests(unittest.TestCase):
         self.client = TestClient(main.app, headers={"Authorization": "Bearer test-key"})
 
     def test_valid(self, connect):
-        connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(None,), ("legacy",)] * 2
+        connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(None,), ("legacy", None)] * 2
         for order in ("A", "B"):
             response = self.client.post("/api/session", json=example(order))
             self.assertEqual(response.status_code, 200, response.text[:200])
@@ -73,7 +73,7 @@ class ApiTests(unittest.TestCase):
 
     def test_v2_shared_requires_agreement_and_cannot_train(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.side_effect = [(None,), ("shared",)]
+        db.execute.return_value.fetchone.side_effect = [(None,), ("shared", None)]
         data = dict(example(), consent="timing-v2")
         for bad in (data, dict(data, study_agreed=True, training_opt_in=True),
                     dict(data, study_agreed=True, participant_id=str(uuid4())),
@@ -129,7 +129,7 @@ class ApiTests(unittest.TestCase):
 
     def test_quality_flags_keep_personal_result(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.side_effect = [(None,), ("shared",)]
+        db.execute.return_value.fetchone.side_effect = [(None,), ("shared", None)]
         data = dict(example(), consent="timing-v2", study_agreed=True)
         rows = data["session"]["trials"]
         for t in rows:

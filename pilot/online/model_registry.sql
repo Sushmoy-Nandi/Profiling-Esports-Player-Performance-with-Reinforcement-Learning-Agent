@@ -66,3 +66,19 @@ GRANT SELECT ON public.pilot_training TO pilot_trainer;
 GRANT SELECT, INSERT ON public.model_versions, public.training_runs, public.pilot_validation TO pilot_trainer;
 GRANT UPDATE (verdict, decided_at) ON public.pilot_validation TO pilot_trainer;
 GRANT SELECT, UPDATE (active_id, previous_id) ON public.active_model TO pilot_trainer;
+
+-- An exact retry can cross a promotion. Only return the original report after
+-- pilot_record has matched receipt, invitation, consent and full session payload.
+CREATE OR REPLACE FUNCTION public.pilot_submit(
+    token text, rid uuid, version text, opted boolean, fingerprint text, payload jsonb, result jsonb
+) RETURNS TABLE(state text, original jsonb)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+    state := public.pilot_record(token,rid,version,opted,fingerprint,payload,result);
+    IF state='retry' THEN
+        SELECT report INTO STRICT original FROM public.pilot_sessions WHERE receipt=rid;
+    END IF;
+    RETURN NEXT;
+END $$;
+REVOKE ALL ON FUNCTION public.pilot_submit(text,uuid,text,boolean,text,jsonb,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.pilot_submit(text,uuid,text,boolean,text,jsonb,jsonb) TO pilot_writer;

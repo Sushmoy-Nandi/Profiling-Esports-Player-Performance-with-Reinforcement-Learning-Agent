@@ -166,7 +166,7 @@ def ready(invitation=Depends(invited)):
     _, order, allowed = invitation
     with connect() as db:
         available = db.execute("""select has_function_privilege(
-            'public.pilot_record(text,uuid,text,boolean,text,jsonb,jsonb)','EXECUTE')""").fetchone()[0]
+            'public.pilot_submit(text,uuid,text,boolean,text,jsonb,jsonb)','EXECUTE')""").fetchone()[0]
     if not available:
         raise HTTPException(503, "Collection unavailable.")
     return {"ready": True, "order": order, "can_opt_in": allowed}
@@ -257,14 +257,14 @@ def submit(data: Submission, invitation=Depends(invited)):
         report["unreliable_frames"] = report["rejected_trials"]/len(session["trials"]) > collection["max_invalid_fraction"]
         report.update(protocol_version=collection["protocol_version"], feature_version=collection["feature_version"],
                       base_model_hash=model_hash)
-        state = db.execute("SELECT public.pilot_record(%s,%s,%s,%s,%s,%s,%s)",
-                           (digest, data.receipt, data.consent, data.training_opt_in,
-                            fingerprint, Jsonb(session), Jsonb(report))).fetchone()[0]
+        state, original = db.execute("SELECT * FROM public.pilot_submit(%s,%s,%s,%s,%s,%s,%s)",
+                                     (digest, data.receipt, data.consent, data.training_opt_in,
+                                      fingerprint, Jsonb(session), Jsonb(report))).fetchone()
     if state == "conflict":
         raise HTTPException(409, "Receipt already used for a different submission.")
     if state in ("invalid_invite", "invalid_consent"):
         raise HTTPException(403, "Invitation or consent has changed.")
-    return report
+    return original if state == "retry" else report
 
 
 @app.get("/api/expire")
@@ -273,6 +273,7 @@ def expire(authorization: str = Header("")):
     with connect() as db:
         db.execute("select public.expire_timing_sessions()")
     return {"ok": True}
+
 
 @app.get("/api/retrain")
 def retrain(authorization: str = Header("")):

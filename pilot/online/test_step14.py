@@ -83,6 +83,9 @@ def replay(db):
         saved = db.execute("SELECT report FROM public.pilot_sessions WHERE receipt=%s", (data["receipt"],)).fetchone()
         assert saved[0] == report
         db.execute("UPDATE public.active_model SET active_id=previous_id,previous_id=active_id")
+        assert client.post("/api/session", json=data).json() == report
+        data["session"]["trials"][6]["key_ms"] += 1
+        assert client.post("/api/session", json=data).status_code == 409
         second = example()
         assert client.post("/api/session", json=second).json()["served_model_id"] == v1
         assert db.execute("SELECT report FROM public.pilot_sessions WHERE receipt=%s",

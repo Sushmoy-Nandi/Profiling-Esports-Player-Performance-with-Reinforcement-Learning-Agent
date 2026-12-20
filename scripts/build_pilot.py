@@ -3,6 +3,7 @@ import csv
 import json
 from pathlib import Path
 from shutil import copyfile
+from zipfile import ZipFile, ZipInfo
 
 import numpy as np
 import torch
@@ -40,7 +41,13 @@ benchmark = dict(profiles=len({r["profile"] for r in runs}), runs=len(runs),
 model = torch.load(CHECKPOINT, weights_only=True, map_location="cpu")["models"]["100_timing"]
 weights = {k: model[k].numpy() for k in ("x_mean", "x_scale", "y_mean", "y_scale")}
 weights.update({k: v.numpy() for k, v in model["state"].items()})
-np.savez(out / "weights.npz", **weights)
+# Preserve the original Windows NPZ hash when CI builds the same weights on Linux.
+with ZipFile(out / "weights.npz", "w") as archive:
+    for key, array in weights.items():
+        entry = ZipInfo(key + ".npy")
+        entry.create_system = 0
+        with archive.open(entry, "w", force_zip64=True) as stream:
+            np.lib.format.write_array(stream, array, allow_pickle=False)
 x = torch.randn((256, 9), generator=torch.Generator().manual_seed(42)) * model["x_scale"] + model["x_mean"]
 np.testing.assert_allclose(estimate(x.numpy(), model), predict(x, model), atol=0.0001)
 print("Staged build/online. 256 predictions matched PyTorch.")
