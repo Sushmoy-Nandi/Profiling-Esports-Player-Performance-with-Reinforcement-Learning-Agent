@@ -1,6 +1,14 @@
 # Same score, different players
 
-[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Held-out results](#held-out-results) · [Run locally](#run-the-demo)
+[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Run locally](#run-the-demo) · [Local pilot protocol](pilot/README.md)
+
+**Open RL profiles** to compare two simulated players who each hit 69 of 100 notes. Select **Score only**, then **Timing and error types**. The score alone produces identical forecasts. With timing data the model predicts different benefits from a longer preview and a wider hit window. In fresh trials player 100 clearly benefited more from preview, while player 106 had a near tie.
+
+The profiler predicted the larger benefit or a tie in 78.54% of held-out Q-learning runs. Score alone achieved 41.25%. The agents practiced both conditions. These results describe simulated gameplay. Human validation remains open.
+
+[Q-learning](#two-lane-q-learning-pilot) · [Profile recovery](#player-profile-recovery) · [Intervention gains](#predicting-intervention-gains) · [Timing results](#held-out-results)
+
+## Timing simulator
 
 Two players hit 40 of 100 beats. One missed early 60 times. The other missed early 12 times and late 48 times. How much of that difference can we recover from a score, directional miss counts or a complete timing log?
 
@@ -19,7 +27,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run app/demo.py
 ```
 
-Each player gets 100 simulated taps with a fixed random seed. The sliders change the distribution of those taps. The table compares the parameters you set with estimates from the observed run. A negative bias means early taps. Variability is the standard deviation of tap offsets.
+In **Timing simulator**, each player gets 100 simulated taps with a fixed random seed. The sliders change the distribution of those taps. A negative bias means early taps. Variability is the standard deviation of tap offsets.
+
+**RL profiles** reads offline results from Steps 7–9. It compares matched runs from the first seed and first run of each test profile. The default pair has the closest shared score to the median. Change the profiler input to compare the raw MLP estimates and separate ABC intervals, then select a task condition to see each player's learned actions. The policy plots are fixed for those players. The profiler input only changes the estimates and forecasts. The app runs without training, raw data or participant logs.
 
 ## Held-out results
 
@@ -119,3 +129,112 @@ python -m jupyter lab notebooks/03_robustness.ipynb
 ```
 
 The sweep uses the first 25, 50 and 100 taps from each player, with hit windows of ±25, ±50 and ±75 ms. It refits the rate models for each setting and the offset model once per trial count. The same test players contribute to every row in `artifacts/metrics/robustness.csv`. Run all notebook cells to plot recovery errors, compare GEM run summaries with simulated runs, and inspect repeated runs by participant.
+
+## Two-lane rhythm environment
+
+The [two-lane task](src/esports_profiling/rl/env.py) simulates one note per episode. A player can wait 20 ms for another noisy cue or commit to a left or right press. A correct press earns 1 if it lands within the inclusive hit window. All other rewards are zero. Waiting leaves less time for the movement, whose lognormal delay averages 100 ms.
+
+After the editable install above, run the fixed-rule example from the repository root.
+
+```powershell
+python -m esports_profiling.rl.env
+python -m unittest discover -s tests -p test_rhythm_env.py -v
+```
+
+With the [default settings](configs/rl.toml), the rule waits for a two-vote lead or until 80 ms remain. Evidence counts right cues minus left cues.
+
+| Time to beat | Evidence | Action | Reward |
+| ---: | ---: | --- | ---: |
+| 120 ms | −1 | Wait | 0 |
+| 100 ms | 0 | Wait | 0 |
+| 80 ms | +1 | Press right | 1 |
+
+The first cue pointed left. Two more cues reversed the decision. The right press landed 31.13 ms late, inside the ±50 ms window. Set `known_lane = true` to provide perfect cues while keeping movement noise.
+
+`RhythmEnv.reset()` returns the first observation. Pass only that observation to the policy. Each `step("wait" | "left" | "right")` returns the next observation, reward and completion flag. After the episode, collect `env.gameplay` and `env.internals` before resetting. The example writes these rows to `data/synthetic/rl/trace_gameplay.csv` and `trace_internals.csv`. Keep simulator internals out of inference inputs. The example uses a fixed rule. RL training is a separate experiment.
+
+## Two-lane Q-learning pilot
+
+Can players learn when to stop gathering evidence? Each [Q-learning agent](src/esports_profiling/rl/agent.py) trained for 60,000 notes across three task conditions. The pilot used 11 synthetic profiles, three training seeds per profile and separate random streams for calibration, training and evaluation. Each method played 3,000 fresh notes per profile, seed and condition.
+
+| Policy | Observed hit rate | Expected hit rate | Gap to optimum (pp) |
+| --- | ---: | ---: | ---: |
+| Fixed, press at 100 ms | 69.89% | 69.82% | 4.82 |
+| Shared threshold | 73.40% | 73.33% | 1.31 |
+| Individually tuned threshold | 73.67% | 73.59% | 1.05 |
+| Q-learning | 73.69% | 73.58% | 1.07 |
+| Optimal policy | 74.67% | 74.64% | 0.00 |
+
+The [dynamic programming reference](src/esports_profiling/rl/oracle.py) integrates over the noisy cues and delay distribution for each frozen policy. Its optimal policy knows the profile and sees the same evidence as the learner. Gaps use unrounded expectations. The tuned rule and Q-learning were nearly tied. The mean Q-learning gap met the 3 percentage point target, although 10 of 99 comparisons exceeded it. The largest gap was 5.75 points for G3 with the wider window and seed 7.
+
+The two illustrative players had similar expected hit rates under the standard condition (A 70.96%, B 70.74%). Increasing preview from 120 to 300 ms helped A by 13.58 points. Widening the window from ±50 to ±75 ms helped B by 13.83 points. These are practiced conditions for simulated agents. Inferring unknown player parameters is a separate experiment.
+
+![Actions learned by players A and B alongside their optimal policies](artifacts/figures/rl_policy_heatmap.png)
+
+[Training rewards](artifacts/figures/rl_training.png) · [Gaps by profile and seed](artifacts/figures/rl_gap_by_seed.png) · [Full comparison](artifacts/metrics/rl_comparison.csv) · [Q values and visits](artifacts/checkpoints/rl_policies.csv)
+
+To reproduce the pilot from the project root, install the EDA dependencies above and run
+
+```powershell
+python -m esports_profiling.rl.pilot
+python -m jupyter lab notebooks/04_rl_policy.ipynb
+```
+
+Run all notebook cells to regenerate the figures. The notebook also works with the committed CSVs alone.
+
+## Player profile recovery
+
+Can the profiler infer how reliably a player reads a lane cue and how precisely they time a press? We trained 242 Q-learning policies for 121 synthetic profiles. A 7 × 7 grid supplied 49 training profiles. Each grid cell supplied a separate validation and test profile with intermediate parameters. Both policy seeds and all 20 repeats per seed stayed in the same split. The 36 test profiles contributed 1,440 runs per design and budget.
+
+All calibration notes used a 120 ms preview and a ±50 ms window. The profiler saw only gameplay summaries. Validation favored keeping all notes in the two-lane task over replacing 20% with a known-lane control. The selected MLP used hit, wrong-lane, omission, early and late rates plus the quartiles and SD of signed press offsets.
+
+| Notes | Cue MAE (pp) | Motor SD MAE (ms) | Cue RMSE (pp) | Motor SD RMSE (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 4.17 | 4.97 | 5.36 | 6.35 |
+| 50 | 3.12 | 3.65 | 3.97 | 4.82 |
+| 100 | 2.40 | 2.64 | 3.03 | 3.57 |
+
+At 100 notes, the hit-only MLP had errors of 5.39 percentage points and 9.73 ms. Adding event rates accounted for most of the cue improvement. Adding timing summaries to event rates reduced motor MAE by another 1.40 ms (95% paired profile bootstrap interval 1.16–1.62 ms). Each point below represents one run. Open circles show the averages per profile.
+
+![Recovery of hidden cue reliability and movement variability and the joint distribution of errors](artifacts/figures/bound_recovery.png)
+
+The [notebook](notebooks/05_bound_recovery.ipynb) compares the training median, nearest simulated profile, rejection ABC and MLP. With 100 two-lane notes and timing summaries, nominal 90% ABC intervals covered 95.9% of true cue probabilities and 85.8% of motor SDs. Treat these as approximate intervals. The regressors report raw predictions, which can fall outside the simulated ranges. The experiment measures recovery in a shared simulator and does not validate human profiles.
+
+[Errors by budget](artifacts/figures/bound_budget.png) · [Test metrics](artifacts/metrics/bound_recovery.csv) · [Validation](artifacts/metrics/bound_validation.csv) · [Bootstrap differences](artifacts/metrics/bound_bootstrap.csv) · [ABC coverage](artifacts/metrics/bound_coverage.csv)
+
+To regenerate the study with the EDA dependencies installed, run
+
+```powershell
+python -m esports_profiling.rl.rollouts
+python -m esports_profiling.rl.infer
+python -m jupyter lab notebooks/05_bound_recovery.ipynb
+```
+
+The first command trains fresh policies and writes calibration notes and frozen actions under `data/synthetic/rl/`. The second saves 12 MLPs in `artifacts/checkpoints/rl_recovery.pt` and per-run estimates in `artifacts/metrics/bound_predictions.csv`. The notebook runs from the saved CSVs without retraining.
+
+## Predicting intervention gains
+
+Which change helps a player more, showing the cue earlier (120 → 300 ms) or widening the scoring window (±50 → ±75 ms)? Each prediction used only 100 standard notes. Both changes were familiar to the simulated players. The profiler saw no intervention outcomes for the test players before forecasting.
+
+The [evaluation](src/esports_profiling/rl/evaluate.py) saved forecasts before playing 10,000 fresh notes per condition and frozen policy. It covered all 36 held-out profiles, with two policies per profile and 20 separate calibration runs per policy. The population baseline averages the 98 training policies. Both MLP approaches use the simulator's optimal policy at the inferred profile to compute expected gains.
+
+| Predictor | Gain MAE (pp) | Decision agreement | Mean regret (pp) |
+| --- | ---: | ---: | ---: |
+| Population average | 3.50 | 30.56% | 2.73 |
+| Score only | 3.10 | 41.25% | 2.00 |
+| Timing and error types | 1.56 | 78.54% | 0.31 |
+
+Agreement counts longer preview, wider window and ties as separate outcomes. Differences up to 2 percentage points count as ties. Regret measures the hit rate lost relative to the better change, averaging the two losses for a predicted tie. Timing reduced gain MAE by 1.53 pp over score alone (95% paired profile bootstrap interval 1.00–2.10 pp).
+
+![Predicted and observed gains for the held-out Q-learning players](artifacts/figures/rl_transfer.png)
+
+When players followed a fixed majority-vote rule, timing-based MAE rose to 3.23 pp. The same profiler still beat score alone (4.79 pp), but the improvement in decision agreement was inconclusive. These results concern simulated strategies. Human transfer remains untested.
+
+[Baseline forecasts](artifacts/metrics/rl_forecasts.csv) · [All outcomes](artifacts/metrics/rl_transfer.csv) · [Intervals and paired differences](artifacts/metrics/rl_transfer_summary.csv) · [Strategy comparison](artifacts/figures/rl_transfer_comparison.png)
+
+After the recovery pipeline, run the commands below. The [notebook](notebooks/06_transfer.ipynb) can also run directly from the saved CSVs and configuration.
+
+```powershell
+python -m esports_profiling.rl.evaluate
+python -m jupyter lab notebooks/06_transfer.ipynb
+```

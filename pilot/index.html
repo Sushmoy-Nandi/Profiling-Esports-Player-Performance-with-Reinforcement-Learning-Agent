@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Two-lane timing · Local pilot</title>
+<style>
+body{margin:0;background:#eef4f6;color:#173248;font:16px/1.5 system-ui}
+main{max-width:680px;margin:4vh auto;background:white;border-radius:18px;padding:24px 32px}
+h1{letter-spacing:-.04em;margin:4px 0}small{color:#406074}
+button,select{border:1px solid #abc4ce;border-radius:8px;background:white;color:inherit;font:inherit;padding:8px 14px;margin:4px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+#start{background:#116c86;color:white;border-color:#116c86}
+#track{position:relative;height:260px;border-radius:12px;overflow:hidden;margin:14px 0;
+background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
+#track:after{content:"";position:absolute;top:200px;width:100%;height:3px;background:#173248}
+#note{position:absolute;top:-15px;left:50%;width:30px;height:30px;margin-left:-15px;background:#77909e;border-radius:50%}
+#note.left{left:25%;background:#00786d}#note.right{left:75%;background:#be5029}
+#keys{display:flex;justify-content:space-around;position:absolute;bottom:8px;width:100%;font-weight:700}
+#status{min-height:3em;font-weight:600}#feedback{min-height:1.5em;text-align:center}
+</style>
+<main>
+  <small>LOCAL PILOT &nbsp; / &nbsp; Keyboard required</small>
+  <h1>Two-lane timing</h1>
+  <p>Watch the gray dot. When it moves into a lane, press <b>F</b> for left or <b>J</b> for right
+     as it crosses the dark line. Use the first press only.</p>
+  <div id="track"><div id="note" hidden></div><div id="keys"><span>F · Left</span><span>J · Right</span></div></div>
+  <div id="feedback"></div>
+  <div id="status" role="status">Start with six practice notes. The browser checks frame timing first.</div>
+  <label>Block order
+    <select id="order"><option value="A">A · Preview first</option><option value="B">B · Window first</option></select>
+  </label>
+  <button id="start">Start practice</button><button id="stop" disabled>Stop</button>
+  <button id="save" hidden>Download session</button>
+  <p><small>Local prototype for testing. No network requests or automatic uploads. Four scored blocks
+    of 100 notes follow practice. Use only after the applicable review and consent process for any
+    participant study. Stop discards the current session.</small></p>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const start = el("start"), stop = el("stop"), save = el("save"), order = el("order");
+const note = el("note"), statusLine = el("status"), feedback = el("feedback");
+const conditions = {practice:[120,50], standard:[120,50], preview:[300,50], wide:[120,75], retest:[120,50]};
+let blocks, block = 0, count, session, trial, last, frame, running = false;
+const lane = () => Math.random() < .5 ? "left" : "right";
+
+function halt(message) {
+  cancelAnimationFrame(frame);
+  running = false;
+  note.hidden = true;
+  block = 0;
+  trial = session = null;
+  feedback.textContent = "";
+  statusLine.textContent = message;
+  start.textContent = "Start practice";
+  save.hidden = true;
+  start.disabled = order.disabled = false;
+  stop.disabled = true;
+}
+stop.onclick = () => halt("Session discarded.");
+window.addEventListener("blur", () => {
+  if (running) halt("Focus lost. Restart practice with this window in focus.");
+});
+document.addEventListener("visibilitychange", () => {
+  if (running && document.hidden) halt("Tab hidden. Restart practice.");
+});
+document.addEventListener("keydown", e => {
+  if (!running || !trial || e.repeat || !["KeyF","KeyJ"].includes(e.code)) return;
+  if (trial.cue_ms == null || e.timeStamp < trial.cue_ms || trial.key != null) return;
+  if (trial.beat_ms != null && e.timeStamp > trial.beat_ms + 250) return;
+  trial.key = e.code === "KeyF" ? "left" : "right";
+  trial.key_ms = e.timeStamp;
+});
+
+function next(t) {
+  const name = blocks[block], [preview, windowMs] = conditions[name];
+  trial = {block:name, note:count+1, target:lane(), preview_ms:preview, window_ms:windowMs,
+           onset_ms:t, cue_ms:null, displayed_lane:null, beat_ms:null, key:null, key_ms:null, max_frame_ms:0};
+  note.className = "";
+  note.hidden = false;
+  statusLine.textContent = name + " · " + (count+1) + " / " + (block ? 100 : 6)
+    + "  —  " + preview + " ms preview, ±" + windowMs + " ms window";
+}
+
+function tick(t) {
+  if (!trial) next(t);
+  const elapsed = t - trial.onset_ms;
+  if (elapsed > 400) feedback.textContent = "";
+  if (elapsed > 450) trial.max_frame_ms = Math.max(trial.max_frame_ms, t-last);
+  last = t;
+  if (elapsed >= 900-trial.preview_ms && trial.cue_ms == null) {
+    note.className = trial.displayed_lane = trial.target;
+    trial.cue_ms = t;
+  }
+  if (elapsed >= 900 && trial.beat_ms == null) trial.beat_ms = t;
+  const position = trial.beat_ms == null ? elapsed : 900 + t - trial.beat_ms;
+  note.style.transform = "translateY(" + (position * 200 / 900) + "px)";
+  if (trial.beat_ms != null && t >= trial.beat_ms + 300) {
+    trial.valid = trial.max_frame_ms <= session.frame_limit_ms &&
+      Math.abs(trial.beat_ms - trial.cue_ms - trial.preview_ms) <= session.frame_limit_ms;
+    const offset = trial.key == null ? null : trial.key_ms - trial.beat_ms;
+    const hit = trial.key === trial.target && Math.abs(offset) <= trial.window_ms;
+    feedback.textContent = !trial.valid ? "Frame delay · retrying" : offset == null ? "No response" :
+        (hit ? "Hit" : trial.key !== trial.target ? "Wrong lane" : "Miss") + " · " + Math.round(offset) + " ms";
+    session.trials.push(trial);
+    if (trial.valid) count++;
+    trial = null;
+    if (count === (block ? 100 : 6)) {
+      running = false;
+      note.hidden = true;
+      block++;
+      if (block === blocks.length) {
+        statusLine.textContent = "Complete. Download the local JSON file before closing the page.";
+        start.hidden = true;
+        save.hidden = false;
+        stop.disabled = true;
+      } else {
+        statusLine.textContent = "Take a break. Next block — " + blocks[block] + ", 100 notes.";
+        start.textContent = "Start next block";
+        start.disabled = false;
+      }
+      return;
+    }
+  }
+  frame = requestAnimationFrame(tick);
+}
+start.onclick = () => {
+  start.disabled = order.disabled = running = true;
+  stop.disabled = false;
+  feedback.textContent = "";
+  count = 0;
+  if (block) { frame = requestAnimationFrame(tick); return; }
+  blocks = ["practice","standard",...(order.value === "A" ? ["preview","wide"] : ["wide","preview"]),"retest"];
+  statusLine.textContent = "Checking display timing…";
+  const gaps = [];
+  last = null;
+  function check(t) {
+    if (last != null) gaps.push(t - last);
+    last = t;
+    if (gaps.length < 60) { frame = requestAnimationFrame(check); return; }
+    gaps.sort((a,b) => a-b);
+    if (gaps[30] > 20 || gaps[56] > 34) { halt("Unstable frame timing. Close busy tabs and retry."); return; }
+    session = {order:order.value, frame_ms:gaps[30], frame_limit_ms:Math.max(25, 2*gaps[30]), trials:[]};
+    frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(check);
+};
+save.onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(session)], {type:"application/json"}));
+  link.download = "timing-session.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+</script>
+</html>
