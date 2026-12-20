@@ -26,7 +26,7 @@ for script in ("train_adaptation.py", "validate_adaptation.py"):
     copyfile(Path("scripts") / script, out / "scripts" / script)
 for path in ("pilot/online/main.py", "pilot/online/retrain.py", "pilot/online/requirements.txt", "pilot/online/vercel.json",
              "pilot/online/research.py", "pilot/online/research.html", "pilot/online/login.html",
-             "configs/rl.toml", "pilot/index.html"):
+             "configs/rl.toml", "pilot/index.html", "pilot/arcade.html"):
     copyfile(path, out / Path(path).name)
 
 with open("artifacts/metrics/rl_transfer.csv", encoding="utf-8") as file:

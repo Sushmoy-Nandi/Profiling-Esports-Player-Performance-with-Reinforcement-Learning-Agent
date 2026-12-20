@@ -3,18 +3,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
-<title>Two-lane timing · Rhythm pilot</title>
+<title>Beat Journey · Timing Lab</title>
 <style>
 body{margin:0;background:#eef4f6;color:#173248;font:16px/1.5 system-ui}
 body{background:linear-gradient(135deg,#e4f3ef,#eef4f6 55%,#fff1e9);min-height:100vh;margin:0;padding:1px 12px;box-sizing:border-box}
 main{box-shadow:0 10px 50px #113b5210;border:1px solid #cfdfdf}
-#notice,#profile{border-radius:12px;background:#eef7f6;padding:14px 18px;margin:16px 0}
-#notice p,#profile p{margin:6px 0 12px}#notice label{display:block;font-weight:600}
+#notice{border-radius:12px;background:#eef7f6;padding:14px 18px;margin:16px 0}
+#notice p{margin:6px 0 12px}#notice label{display:block;font-weight:600}
 #optional{margin-top:14px;padding:14px;background:white;border:1px solid #bcd9d5;border-radius:10px}
 #optional p,details{font-size:14px}summary{cursor:pointer}details{margin-top:14px}
 input{accent-color:#116c86;width:18px;height:18px;vertical-align:middle}
 code{overflow-wrap:anywhere}small#mode{font-weight:700;letter-spacing:.09em;color:#116c86}
-#retry{background:#116c86;color:white}#profile h2{margin:0;font-size:20px}
+#retry{background:#116c86;color:white}
 main{max-width:680px;margin:4vh auto;background:white;border-radius:18px;padding:24px 32px}
 h1{letter-spacing:-.04em;margin:4px 0}small{color:#406074}
 button,select{border:1px solid #abc4ce;border-radius:8px;background:white;color:inherit;font:inherit;padding:8px 14px;margin:4px}
@@ -27,16 +27,312 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
 #note.left{left:25%;background:#00786d}#note.right{left:75%;background:#be5029}
 #keys{display:flex;justify-content:space-around;position:absolute;bottom:8px;width:100%;font-weight:700}
 #status{min-height:3em;font-weight:600}#feedback{min-height:1.5em;text-align:center}
+#survey,#classicProfile{margin:20px auto;padding:16px;border:1px solid #879fac;border-radius:12px;text-align:left}
+#survey{min-width:0;font-size:15px}
+#survey legend{font-weight:bold}
+#survey label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#survey :is(button,select){background:white;color:#173248}
+#survey #sendSurvey{background:#116c86;color:white;margin-top:12px}
+#classicProfile{background:#eef7f6}
+#classicProfile h2{margin:0;font-size:20px}
+#arcadeLink{display:block;width:fit-content;margin:20px auto;padding:12px 18px;border-radius:10px;
+  background:#ffe084;color:#231638;font-weight:700;text-align:center;text-decoration:none}
+#arcadeLink:hover{text-decoration:underline}
+.checking main>:not(#status){display:none!important}
+
+/* The lobby is removed from the play layout before the display check. */
+[hidden],body:not(.lobby) #lobby,.lobby main>h1,.lobby #instructions,.lobby #mode,
+.lobby #track,.lobby #feedback,.lobby #stop{display:none!important}
+body:is(.lobby,.rest){background:radial-gradient(ellipse at 55% 0%,#251f48,transparent 72%),#0d0e1d;color:#f8f7ff;font-family:"Segoe UI",system-ui,sans-serif}
+:is(.lobby,.rest) main{max-width:1040px;margin:0 auto 28px;background:none;padding:0;border:0;box-shadow:none}
+:is(.lobby,.rest) :focus-visible{outline:3px solid #ffdc6a;outline-offset:4px}
+#lobby h1,#lobby h2,#lobby p,#lobby ol{margin:0}
+#lobby h2{font-size:19px;line-height:1.3;letter-spacing:-.035em}
+header,.brand,.equipment,.mapTitle,.facts,.facts span,.keyRow,#keyGuide,.reward h2{display:flex;align-items:center}
+header,.mapTitle,.reward h2{justify-content:space-between}
+header{height:72px}
+body:not(.lobby,.rest) header,body:not(.rest) #intermission,body:not(.lobby) #experiment{display:none}
+.brand{gap:11px;font-weight:750;font-size:21px;letter-spacing:-.045em}
+.brand svg{color:#bb9aff}
+.equipment{font-size:13px;color:#d4d2ed;font-weight:500;gap:8px}
+.equipment svg,.facts svg{stroke:currentColor;stroke-width:1.6;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#entryMode{color:#8ce7dc;border-right:1px solid #514d70;padding-right:18px;margin-right:9px}
+#entryMode:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 8px 2px 0;background:currentColor}
+.journey,.extras section,.lobby #notice{background:#191a31;border:1px solid #373653;border-radius:18px;overflow:hidden}
+.sky{position:relative;isolation:isolate;background:#251f4a}
+.sky canvas,.sky:after{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.sky:after{content:"";background:linear-gradient(90deg,#120f2aee 0%,#171032bc 28%,transparent 57%)}
+canvas{display:block;image-rendering:pixelated}
+.welcome{padding:31px 4% 33px}
+#gameTitle{position:relative;width:min(36vw,357px)}
+#gameTitle span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#lettering{width:100%}
+.facts{gap:19px;font-size:14px;font-weight:600;margin:15px 0 22px;color:#faf4ff}
+.facts span{gap:6px}
+.facts svg{width:17px;height:17px;color:#dbcfff}
+:is(.lobby,.rest) #start,#reviewStudy{display:inline-flex;align-items:center;justify-content:center;border:1px solid #ffe296;background:#ffcf61;color:#23162d;border-radius:11px;padding:12px 26px;gap:11px;font-weight:750;box-shadow:0 4px #c37a37,0 6px 20px #0d062471;text-decoration:none;margin:0}
+:is(.lobby,.rest) #start:before,#reviewStudy:before{content:"";border:7px solid transparent;border-right:0;border-left:11px solid currentColor}
+:is(.lobby,.rest) #start:enabled:hover,#reviewStudy:hover{background:#ffe292}
+:is(.lobby,.rest) #start:enabled:active,#reviewStudy:active{transform:translateY(3px);box-shadow:none}
+.map,.extras section{padding:20px 26px}
+.mapTitle span,.extras p,#lobby .tips,.lobby small,.lobby #status{color:#bbbcd7;font-size:14px}
+#lobby ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,1fr);margin:16px 0 0}
+#lobby li{position:relative;text-align:center;font-weight:650;font-size:15px}
+#lobby li:after{content:"";position:absolute;top:34px;left:calc(50% + 46px);width:calc(100% - 92px);height:2px;background:repeating-linear-gradient(to right,#766aa5 0 6px,transparent 6px 12px)}
+#lobby li:last-child:after{content:none}
+#lobby li canvas{width:62px;height:62px;border:2px solid var(--ring);border-radius:50%;background:#29204a;padding:3px;margin:0 auto 6px}
+#lobby li:nth-child(1){--ring:#ffc56d}
+#lobby li:nth-child(2){--ring:#64dedc}
+#lobby li:nth-child(3){--ring:#fc94c2}
+#lobby li:nth-child(4){--ring:#b0a2ff}
+.map b,.reward h2 span{font:600 12px ui-monospace,Consolas,monospace;letter-spacing:.06em;color:var(--ring)}
+.extras{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin-top:18px}
+.extras .reward{background:radial-gradient(ellipse at right top,#40235888,transparent 65%),linear-gradient(128deg,#202343,#241b3f);border-color:#4b3b69}
+.reward h2 span{color:#decaff;border:1px solid #806299;border-radius:6px;padding:4px 8px;text-transform:uppercase;font-size:11px}
+.reward svg{display:block;width:100%;height:62px;margin:8px 0}
+#lobby .guide p{margin:8px 0 14px}
+#keyGuide{gap:20px}
+.example{width:35%;max-width:145px;height:72px;background:linear-gradient(90deg,#e1f0f1 49.5%,#fff 49.5% 50.5%,#f6ebe4 50.5%);border-radius:9px;position:relative}
+.example:before{content:"";position:absolute;left:0;right:0;top:65%;height:3px;background:#173248}
+.example i{position:absolute;top:65%;left:25%;transform:translate(-50%,-45%);width:16px;height:16px;border-radius:50%;background:#00786d}
+[data-side="right"] .example i{left:75%;background:#be5029}
+.keyRow{gap:10px;margin-bottom:5px}
+.keyRow button{display:flex;gap:9px;align-items:center;margin:0;padding:6px 12px 6px 7px;color:white;font-size:14px;font-weight:650;background:#272840;border-color:#4e4c69}
+.keyRow button[aria-pressed=true]{background:#183c43;border-color:#68dbc5}
+.keyRow button[data-side=right][aria-pressed=true]{background:#492c2a;border-color:#ffa07e}
+.keyRow button:hover{border-color:white}
+.keyRow kbd{color:#201c33;font:bold 17px/28px Consolas,monospace;border-radius:5px;background:#f1edf9;width:29px;border-bottom:3px solid #aba6c0}
+#lobby .tips{margin:16px 0;text-align:center}
+.lobby #notice{padding:22px 26px;scroll-margin:16px}
+.lobby #notice p{color:#d2d3e8;font-size:15px}
+.lobby #optional{background:#242743;border-color:#565880}
+.lobby summary{color:#8ce7dc}
+.lobby input{accent-color:#8ce7dc}
+.lobby #orderLabel,#experiment{font-size:14px;color:#b8b7d7}
+#experiment{display:inline-block;margin:4px 0 4px 12px}
+.lobby select{background:#1c1b31;border-color:#474564;font-size:14px}
+.lobby #status{min-height:0;margin-bottom:9px;text-align:center}
+.lobby #offline{margin:4px 0}
+.lobby #offline small{font-size:13px}
+
+/* Breaks only. None of the scenery occupies space during a trial. */
+body.rest main{max-width:838px;text-align:center}
+.rest main>h1,.rest :is(#mode,#instructions,#track,#feedback,#orderLabel,#offline,#stop:disabled){display:none}
+#intermission{text-align:left}
+#intermission .sky{padding:36px 32px;overflow:hidden}
+#intermission .sky:after{background:linear-gradient(90deg,#110e29ed,#161231bc 36%,transparent 68%)}
+#breakTag{color:#96f6dc;text-transform:uppercase;font:bold 14px ui-monospace,Consolas,monospace;letter-spacing:.1em}
+#breakTitle{font-size:clamp(30px,4.2vw,46px);line-height:1.12;margin:11px 0 12px;text-shadow:0 3px #19152f}
+#breakCopy{margin:0;max-width:345px;color:#f4edff;text-wrap:balance}
+.album{padding:22px 30px 26px}
+.album .mapTitle{display:flex;gap:8px;flex-wrap:wrap}
+#remaining{color:#c4c3de}
+#journeyProgress,#postcards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;padding:0;list-style:none}
+#journeyProgress{margin:12px 0 22px}
+#journeyProgress i{background:#3e3e60;height:7px;border-radius:5px}
+#journeyProgress .earned{background:#82e9cc}
+#postcards{margin:0}
+#postcards li{position:relative;text-align:center;font-weight:600;font-size:14px;color:#bcbad5}
+#postcards canvas{width:100%;box-sizing:border-box;border:2px dashed #575576;border-radius:9px;margin-bottom:7px;opacity:.19;filter:grayscale(1)}
+#postcards .earned{color:#fff}
+#postcards .earned canvas{border:3px solid #f8eacb;opacity:1;filter:none}
+#postcards li:before{content:"";position:absolute;z-index:1;left:50%;top:calc(50% - 14px);transform:translate(-50%,-50%);width:20px;height:20px;background:#c0bfde;clip-path:polygon(20% 44%,20% 17%,33% 5%,67% 5%,80% 17%,80% 44%,67% 44%,67% 23%,33% 23%,33% 44%,94% 44%,94% 100%,6% 100%,6% 44%)}
+#postcards .earned:before{content:"✓";clip-path:none;left:auto;top:8px;right:8px;transform:none;background:#82e9cc;color:#10273b;border-radius:50%;font:bold 14px/20px system-ui}
+.rest #status{margin:20px auto 14px;min-height:0;color:#e4e0ff;font-weight:500}
+.rest #stop,.rest #save{margin:0 0 0 12px;padding:12px 22px;border:1px solid #605e83;border-radius:11px;color:#fff;background:#23223c}
+.rest #stop:hover,.rest #save:hover{background:#353459}
+.rest #save{margin:0}
+.finished #intermission .sky{padding:18px 26px}
+.finished #breakTitle{font-size:32px;margin:4px 0}
+.finished #breakCopy{max-width:390px;font-size:14px}
+.finished .album{padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.finished #journeyProgress,.finished #remaining,.finished #postcards li:before{display:none}
+.finished #postcards{gap:8px}
+.finished #postcards li{font-size:0}
+.finished #postcards canvas{width:76px;height:42px;border-width:1px;margin:0;border-radius:5px}
+.finished #status{margin:15px 0 4px}
+.finished #receipt{overflow-wrap:anywhere;color:#c7c7df;font-size:13px;margin:4px 0}
+.finished #save{padding:4px 10px;font-size:13px;border:none;text-decoration:underline;background:none;color:#ccd2ee}
+#exports{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:18px auto 8px}
+#exports button{padding:12px 18px;color:#fff;background:#292944;border-color:#77729c;font-weight:650;margin:0}
+#exports #downloadReport{background:#ffcf61;color:#24162c;border-color:#ffdb8b}
+#exports button:hover{filter:brightness(1.12)}
+#exportHint{font-size:13px;color:#cbcbe6;margin:6px 0 18px}
+@media(max-width:600px){
+  .finished .album{padding:10px}
+  .finished #postcards canvas{width:35px;height:32px}
+  .finished #postcards{gap:4px}
+  .finished #completed{font-size:13px}
+  .finished #intermission .sky{padding:17px}
+  #exports button{width:100%}
+}
+
+/* Optional local comparison, outside the track and out of layout flow. */
+#status[data-quarter]{position:relative}
+#status[data-quarter]:after{content:"";position:absolute;top:.5em;right:0;width:108px;height:7px;
+  background:linear-gradient(to right,#13756e var(--fill,0%),#d7e0e4 var(--fill,0%));
+  mask:repeating-linear-gradient(to right,black 0 23px,transparent 23px 27px)}
+#status[data-quarter="1"]{--fill:25%}
+#status[data-quarter="2"]{--fill:50%}
+#status[data-quarter="3"]{--fill:75%}
+#status[data-quarter="4"]{--fill:100%}
+@media(max-width:700px){
+  #status[data-quarter]:after{top:auto;bottom:-2px}
+  #intermission .sky{padding:28px 18px}
+  #intermission .sky canvas{width:170%;left:-55%}
+  #intermission .sky:after{background:linear-gradient(90deg,#120f2ade,#120f2a80 60%,#120f2a26)}
+  #breakCopy{max-width:245px;font-size:14px}
+  .album{padding:16px 12px}
+  #journeyProgress,#postcards{gap:5px}
+  #postcards li{font-size:12px}
+  #postcards canvas{aspect-ratio:1;object-fit:cover}
+  #postcards .earned:before{right:4px;top:4px}
+  .album .mapTitle{font-size:14px}
+  #remaining{font-size:12px}
+  .rest #stop{padding:10px 15px}
+}
+@media(max-width:840px){
+  .extras{grid-template-columns:1fr 1fr;gap:12px}
+  .extras section,.map{padding:17px}
+  .facts{font-size:13px;gap:12px}
+  #keyGuide{gap:12px}
+  #keyGuide small{font-size:12px}
+}
+@media(max-width:700px){
+  header{height:60px}.brand{font-size:18px;gap:7px}.brand svg{width:23px}
+  .equipment{font-size:11px;gap:4px}.equipment svg{display:none}
+  #entryMode{padding-right:7px;margin-right:3px}
+  #sunset{width:146%;left:-29%}
+  .sky{overflow:hidden}.sky:after{background:linear-gradient(90deg,#16132eda,transparent 75%),linear-gradient(transparent 32%,#16142be0)}
+  .welcome{padding:25px 6%}
+  #gameTitle{width:min(54vw,265px)}
+  .facts{gap:10px;margin:22px 0 14px;font-size:12px}.facts svg{width:14px}.facts span{gap:3px}
+  :is(.lobby,.rest) #start,#reviewStudy{padding:10px 16px;font-size:15px}
+  .mapTitle{display:block}.mapTitle span{font-size:13px}
+  #lobby li canvas{width:42px;height:42px;border-width:1px}
+  #lobby li:after{top:24px;left:calc(50% + 29px);width:calc(100% - 58px)}
+  #lobby li{font-size:12px}.map b{display:block;font-size:10px}
+  .extras{grid-template-columns:1fr;margin-top:12px}
+  .keyRow{gap:6px}.keyRow button{padding:4px 7px;gap:5px}
+  .lobby #notice{padding:15px}
+  #lobby .tips{text-align:left;font-size:13px}
+}
+@media(max-width:400px){.equipment{display:block;text-align:right}#entryMode{display:block;border:none;margin:0;padding:0}.map{padding:14px 8px}.mapTitle{margin-left:6px}}
 </style>
+<style id="cardRules">
+/* These styles also travel with the offline report. */
+#rhythmCard{--mint:#7cead6;--pink:#ff9ebf;--muted:#c2c4e1;--gold:#ffda79;
+  box-sizing:border-box;max-width:838px;margin:18px auto;padding:24px 30px;color:#faf9ff;
+  background:radial-gradient(ellipse at 90% 0,#482f6a,transparent 48%),linear-gradient(140deg,#222349,#14162e 55%);
+  font:15px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;
+  text-align:left;border:1px solid #61528f;border-radius:20px}
+#rhythmCard h2,#rhythmCard h3,#rhythmCard p{margin:0}
+#rhythmCard h2{font-size:clamp(30px,5vw,44px);letter-spacing:-.05em;line-height:1.15}
+#rhythmCard h3{font-size:18px;letter-spacing:-.02em}
+#rhythmCard .eyebrow{color:var(--gold);font:700 12px/2 Consolas,monospace;letter-spacing:.12em}
+#rhythmCard .headline{display:flex;align-items:center;justify-content:space-between}
+#rhythmCard .disc{width:84px;height:84px;flex-shrink:0}
+#rhythmCard .numbers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+#rhythmCard .numbers div{padding:12px 16px;border:1px solid #abaafa35;background:#19163173;border-radius:12px}
+#rhythmCard .numbers strong{display:block;font-size:26px;letter-spacing:-.03em}
+#rhythmCard .numbers strong.empty{font-size:18px}
+#rhythmCard .numbers div:first-child strong{color:var(--mint)}
+#rhythmCard .numbers div:nth-child(2) strong{color:var(--gold)}
+#rhythmCard small,#rhythmCard .caption{color:var(--muted);font-size:13px}
+#rhythmCard .graph{border-radius:12px;background:#100f26;padding:14px 16px}
+#signature{display:block;width:100%;margin:8px 0}
+#rhythmCard .legend{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:13px;color:var(--muted)}
+#rhythmCard .legend b{font-size:16px;margin-right:4px}
+#rhythmCard .comparison{margin:20px 0 10px}
+#rhythmCard table{width:100%;border-collapse:collapse;text-align:right;margin:8px 0 12px}
+#rhythmCard th,#rhythmCard td{padding:8px 0;border-bottom:1px solid #b3b4ff30}
+#rhythmCard th{font-weight:500}
+#rhythmCard thead{color:var(--muted);font-size:13px}
+#rhythmCard tr>:first-child{text-align:left}
+#rhythmCard #outcome{font-weight:600;color:var(--mint)}
+#rhythmCard #profile{padding:12px 16px;margin-top:15px;background:#292748;border-radius:10px}
+#rhythmCard #estimates{margin:4px 0}
+#rhythmCard #source{margin-top:8px}
+@media(max-width:580px){
+  #rhythmCard{padding:16px 12px;font-size:13px}
+  #rhythmCard .disc{width:50px;height:50px}
+  #rhythmCard .numbers{grid-template-columns:1fr;margin:12px 0;gap:5px}
+  #rhythmCard .numbers div{display:flex;align-items:center;justify-content:space-between;padding:5px 10px}
+  #rhythmCard .numbers strong,#rhythmCard .numbers strong.empty{font-size:17px}
+  #rhythmCard .graph{padding:10px}
+  #rhythmCard .legend{gap:2px 10px}
+  #rhythmCard thead{font-size:11px}
+  #signature text{font-size:22px}
+  #rhythmCard th+th{padding-left:5px}
+  #rhythmCard td{white-space:nowrap}
+}
+@media print{
+  @page{margin:10mm}
+  #rhythmCard{print-color-adjust:exact;-webkit-print-color-adjust:exact;margin:0;padding:18px;break-inside:avoid}
+}
+</style>
+<body>
 <main>
+  <header>
+    <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path stroke="currentColor" stroke-width="4" stroke-linecap="round" d="M3 14v5m6-10v15m7-20v24m7-18v12m6-8v4"/></svg>Timing Lab</div>
+    <div class="equipment"><span id="entryMode">Local practice</span><svg width="21" height="16" viewBox="0 0 24 16" aria-hidden="true"><rect x="1" y="1" width="22" height="14" rx="3"/><path d="M4 5h2m2 0h2m2 0h2m2 0h3M4 8h2m2 0h2m2 0h2m2 0h3M7 11h10"/></svg>Keyboard required</div>
+  </header>
+<div id="lobby">
+  <section class="journey" aria-labelledby="gameTitle">
+    <div class="sky">
+      <canvas id="sunset" width="560" height="150" aria-hidden="true"></canvas>
+      <div class="welcome">
+        <h1 id="gameTitle"><canvas id="lettering" width="108" height="36" aria-hidden="true"></canvas><span>Beat Journey</span></h1>
+        <div class="facts">
+          <span><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M10 5v5l3 2"/></svg>10–15 min</span>
+          <span><svg viewBox="0 0 20 20"><path d="M6 14V5l11-3v10M6 8l11-3"/><ellipse cx="4" cy="15" rx="2.5" ry="2"/><ellipse cx="14.5" cy="13" rx="2.5" ry="2"/></svg>406 notes</span>
+          <span><svg viewBox="0 0 20 20"><path d="M3 18V3m0 1c5-4 9 3 14-1v9c-5 4-9-3-14 1"/></svg>4 rounds</span>
+        </div>
+        <div id="heroActions"><button id="reviewStudy" hidden>Review study details</button></div>
+      </div>
+    </div>
+    <div class="map">
+      <div class="mapTitle"><h2>Your journey</h2><span>100 notes per round · About 2 min each</span></div>
+      <ol aria-label="Four round journey map">
+        <li><canvas width="56" height="56" aria-hidden="true"></canvas><span><b>01</b> Sunrise</span></li>
+        <li><canvas width="56" height="56" aria-hidden="true"></canvas><span><b>02</b> Ocean</span></li>
+        <li><canvas width="56" height="56" aria-hidden="true"></canvas><span><b>03</b> City</span></li>
+        <li><canvas width="56" height="56" aria-hidden="true"></canvas><span><b>04</b> Midnight</span></li>
+      </ol>
+    </div>
+  </section>
+  <div class="extras">
+    <section class="guide">
+      <h2>How to play</h2>
+      <p>Follow the gray dot. When it moves left or right, press the matching key as it crosses the line. Only your first press counts.</p>
+      <div id="keyGuide" data-side="left">
+        <div class="example" aria-hidden="true"><i></i></div>
+        <div><div class="keyRow">
+          <button type="button" data-side="left" aria-pressed="true" aria-keyshortcuts="F"><kbd>F</kbd> Left</button>
+          <button type="button" data-side="right" aria-pressed="false" aria-keyshortcuts="J"><kbd>J</kbd> Right</button>
+        </div>
+        <small>Press F or J to preview a lane.</small></div>
+      </div>
+    </section>
+    <section class="reward">
+      <h2>Rhythm Card <span>Sample</span></h2>
+      <svg viewBox="0 0 320 56" aria-hidden="true">
+        <defs><linearGradient id="tint"><stop stop-color="#66efdf"/><stop offset=".48" stop-color="#b296ff"/><stop offset="1" stop-color="#ff91b8"/></linearGradient></defs>
+        <path id="wave" stroke="url(#tint)" stroke-linecap="round" stroke-width="3"/>
+      </svg>
+      <p id="cardHint">A preview of your tapping pattern. Study players get their timing report even if they skip model training.</p>
+    </section>
+  </div>
+  <p class="tips">Start with 6 practice notes. Rest between rounds. Pressing Stop or switching tabs or windows during play discards your gameplay.</p>
+</div>
   <small id="mode">LOCAL PILOT · KEYBOARD REQUIRED</small>
   <h1>Two-lane timing</h1>
-  <p>Watch the gray dot. When it moves into a lane, press <b>F</b> for left or <b>J</b> for right
+  <p id="instructions">Watch the gray dot. When it moves into a lane, press <b>F</b> for left or <b>J</b> for right
      as it crosses the dark line. Use the first press only.</p>
-  <section id="notice" hidden>
+  <section id="notice" tabindex="-1" hidden>
     <b>Voluntary timing study · 10–15 minutes</b>
     <p>Play 6 practice notes and four blocks of 100 on a computer. Take breaks between blocks.
-    Stop at any time before finishing to discard your session.</p>
+    Stop at any time before finishing to discard your gameplay.</p>
     <p>Finishing automatically sends your lane cues, F/J responses, timing, frame quality and block order
     to Sushmoy Nandi’s pilot via Vercel. A trained model estimates your timing profile.
     The study owner stores the session, consent choices, random receipt and results in Neon for 90 days
@@ -44,7 +340,16 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
     We ask for no name or email. Hosting services may log connection data.</p>
     <p>For questions or early deletion, contact the person who invited you and provide your receipt.
     These estimates are experimental and may reflect your device.</p>
-    <label><input type="checkbox" id="agree"> I am 18 or older and agree to this study and upload.</label>
+    <div id="uiNotice" hidden>
+      <b>Interface comparison · UI v1</b>
+      <p>This private link randomly assigns one of two interfaces and keeps it on repeat visits.
+      We compare completion and timing across designs. No model training or evaluation.
+      Stop or focus loss discards all unfinished gameplay. Reopen this link to delete all records.</p>
+      <label><input id="progressAgree" type="checkbox" autocomplete="off"> Optional · I agree to share practice start and how many rounds I finish, even if I stop.</label>
+      <p>Only the furthest milestone is kept per link, for up to 90 days. No unfinished notes or keys are sent.
+      You can play and get results without sharing milestones.</p>
+    </div>
+    <label><input type="checkbox" id="agree"> I am 18 or older and agree to this study and upload.<span id="uiAgreement" hidden> I agree to the interface comparison.</span></label>
     <div id="optional" hidden>
       <b>Optional model improvement</b>
       <p>Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.
@@ -64,19 +369,98 @@ background:linear-gradient(90deg,#e1f0f1 49.8%,white 49.8% 50.2%,#f6ebe4 50.2%)}
   </section>
   <div id="track"><div id="note" hidden></div><div id="keys"><span>F · Left</span><span>J · Right</span></div></div>
   <div id="feedback"></div>
+  <section id="intermission" class="journey" aria-labelledby="breakTitle">
+    <div class="sky">
+      <div id="landscapes" aria-hidden="true"></div>
+      <strong id="breakTag"></strong>
+      <h1 id="breakTitle" tabindex="-1"></h1>
+      <p id="breakCopy"></p>
+    </div>
+    <div class="album">
+      <div class="mapTitle"><strong id="completed"></strong><span id="remaining"></span></div>
+      <div id="journeyProgress" role="progressbar" aria-label="Round notes completed" aria-valuemin="0" aria-valuemax="400">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <ol id="postcards" aria-label="Postcard collection"></ol>
+    </div>
+  </section>
   <div id="status" role="status">Start with six practice notes. The browser checks frame timing first.</div>
   <label id="orderLabel">Block order
     <select id="order"><option value="A">A · Preview first</option><option value="B">B · Window first</option></select>
   </label>
+  <label id="experiment" hidden><input type="checkbox" id="markers" autocomplete="off"> Show progress every 25 notes (local test)</label>
   <button id="start">Start practice</button><button id="stop" disabled>Stop</button>
-  <button id="save" hidden>Download session</button>
   <button id="retry" hidden>Retry upload</button>
-  <section id="profile" hidden aria-live="polite">
-    <h2>Your timing profile</h2>
-    <p id="estimates"></p><p id="gains"></p>
+  <p id="receipt" hidden>Private receipt for deletion requests · <code id="receiptId"></code></p>
+  <button id="save" hidden>Download raw session (JSON)</button>
+  <section id="classicProfile" hidden aria-live="polite">
+    <h2>Your timing profile</h2><p></p><p></p>
     <small>Experimental estimates from 100 baseline notes. Device latency, attention and practice can change the results.</small>
   </section>
-  <p id="receipt" hidden>Session receipt · keep this for deletion requests<br><code id="receiptId"></code></p>
+  <section id="results" hidden aria-label="Your performance report">
+    <article id="rhythmCard">
+      <div class="headline">
+        <div><p class="eyebrow">BEAT JOURNEY · TIMING LAB</p><h2>Your Rhythm Card</h2></div>
+        <svg class="disc" viewBox="0 0 84 84" aria-hidden="true">
+          <circle cx="42" cy="42" r="40" fill="#12102e" stroke="#c496ff" stroke-width="2"/>
+          <g stroke="#75649f" fill="none"><circle cx="42" cy="42" r="34"/><circle cx="42" cy="42" r="29"/><circle cx="42" cy="42" r="24"/></g>
+          <path d="M6 25L25 6 38 42ZM78 59L59 78 46 42Z" fill="#efceff" opacity=".23"/>
+          <circle cx="42" cy="42" r="18" fill="#ffcf61"/><circle cx="42" cy="42" r="5" fill="#171433"/>
+          <path d="M71 0v18M62 9h18M7 60v12M1 66h12" stroke="#fff1bc" stroke-width="3"/>
+        </svg>
+      </div>
+      <div class="numbers">
+        <div><small>Baseline hit rate</small><strong id="hitRate"></strong></div>
+        <div><small>Median offset</small><strong id="median"></strong></div>
+        <div><small>Correct-lane taps</small><strong id="sampleCount"></strong></div>
+      </div>
+      <div class="graph">
+        <h3>Timing signature</h3>
+        <p class="caption">100 baseline notes, in order. Late taps rise above the beat. Early taps fall below.</p>
+        <svg id="signature" viewBox="0 0 760 160" role="img" aria-label="Signed key press offsets from the beat"></svg>
+        <div class="legend">
+          <span><b style="color:var(--mint)">↓</b>Early</span><span><b style="color:var(--pink)">↑</b>Late</span>
+          <span><b style="color:white">—</b>On beat</span>
+          <span><b style="color:var(--gold)">×</b>Wrong key <span id="wrongCount"></span></span>
+          <span><b>○</b>No tap <span id="omitCount"></span></span>
+        </div>
+      </div>
+      <div class="comparison">
+        <h3>How your hit rate changed</h3>
+        <p class="caption">Each change is measured against baseline in percentage points (pp).</p>
+        <table>
+          <thead><tr><th>Round</th><th>Hit rate</th><th>AI prediction</th><th>Actual change</th></tr></thead>
+          <tbody id="gains"></tbody>
+        </table>
+        <p id="outcome"></p>
+      </div>
+      <p class="caption" id="method">Median offset uses all correct-lane taps, including misses. Negative means early, positive means late.</p>
+      <section id="profile" hidden aria-live="polite">
+        <h3>AI timing profile</h3>
+        <p id="estimates"></p>
+        <p class="caption">Experimental estimates from baseline play. Your device, attention and practice can affect these values.</p>
+      </section>
+      <p class="caption" id="source"></p>
+    </article>
+    <div id="exports">
+      <button id="downloadReport">Download private report (HTML)</button>
+      <button id="downloadArt">Download share card (PNG)</button>
+    </div>
+    <p id="exportHint">The private report includes the timing chart. The PNG shows only baseline hit rate, median offset and artwork.</p>
+  </section>
+  <fieldset id="survey" hidden>
+    <legend>Optional feedback</legend>
+    <p>Send either answer with your link’s finished or stopped status for up to 90 days. No gameplay is included.</p>
+    <label>How bored did you feel?
+      <select id="rating"><option value="">Skip</option><option value="1">1 · Not at all</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very</option></select>
+    </label>
+    <label>Which round felt longest?
+      <select id="longest"><option value="">Skip</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
+    </label>
+    <button id="sendSurvey" disabled>Share feedback</button>
+    <span id="surveyStatus" role="status"></span>
+  </fieldset>
+  <a id="arcadeLink" hidden target="_blank" rel="noopener noreferrer">Play Night Rush ↗ · Arcade only, no study uploads</a>
   <p id="offline"><small>Local prototype for testing. No network requests or automatic uploads. Four scored blocks
     of 100 notes follow practice. Use only after the applicable review and consent process for any
     participant study. Stop discards the current session.</small></p>
@@ -89,8 +473,55 @@ const note = el("note"), statusLine = el("status"), feedback = el("feedback");
 const invite = new URLSearchParams(location.hash.slice(1));
 window.addEventListener("hashchange", () => location.reload());
 const token = location.protocol === "file:" ? null : invite.get("invite");
+function offerArcade(){
+  el("arcadeLink").href=location.protocol==="file:"?"arcade.html":"/arcade";
+  el("arcadeLink").hidden=false;
+}
 const headers = {Authorization:"Bearer " + token};
 const agree = el("agree"), optIn = el("optIn");
+let journey=!token, uiPilot=false, shareProgress=false;
+const guide=el("keyGuide");
+function previewSide(side){
+  guide.dataset.side=side;
+  for(const button of guide.querySelectorAll("button")){
+    button.setAttribute("aria-pressed",String(button.dataset.side===side));
+  }
+}
+for(const button of guide.querySelectorAll("button")){
+  button.onclick=()=>previewSide(button.dataset.side);
+}
+function previewKey(e){
+  if(e.repeat || e.altKey || e.ctrlKey || e.metaKey)return;
+  if(e.code==="KeyF" || e.code==="KeyJ")previewSide(e.code==="KeyF"?"left":"right");
+}
+function showLobby(visible){
+  if(!token){
+    if(visible)offerArcade();
+    else el("arcadeLink").hidden=true;
+  }
+  visible=visible && journey;
+  document.body.classList.toggle("lobby",visible);
+  if(visible)document.addEventListener("keydown",previewKey);
+  else document.removeEventListener("keydown",previewKey);
+  if(visible && !token)el("heroActions").prepend(start);
+  else stop.before(start);
+  window.scrollTo(0,0);
+}
+el("reviewStudy").onclick=()=>{
+  el("notice").focus({preventScroll:true});
+  el("notice").scrollIntoView({block:"start"});
+};
+if(token){
+  el("entryMode").textContent="Study invitation";
+  el("reviewStudy").hidden=false;
+}else{
+  if(location.protocol!=="file:")el("entryMode").textContent="Practice only";
+  el("experiment").hidden=false;
+  el("markers").checked=false;
+  el("cardHint").textContent="Get your timing chart and a downloadable report after four rounds. Practice stays on this device. AI estimates are available in the study.";
+  statusLine.textContent="";
+}
+showLobby(true);
 let receipt, trainingOptIn=false;
 agree.checked = optIn.checked = false;
 if (token) {
@@ -119,14 +550,25 @@ async function readiness(){
   return res.json();
 }
 async function checkPersonalLink(){
+  document.body.classList.add("checking");
+  statusLine.textContent="Checking your private link…";
   try{
     const info=await readiness();
+    if(!["control","journey"].includes(info.ui_version))throw Error("Unknown interface.");
+    journey=info.ui_version==="journey";
+    uiPilot=info.ui_pilot;
+    showLobby(true);
+    el("uiNotice").hidden=el("uiAgreement").hidden=!uiPilot;
+    el("progressAgree").checked=false;
+    el("withdraw").hidden=uiPilot;
     el("optional").hidden=!info.can_opt_in;
-    el("reportOnly").hidden=info.can_opt_in;
+    el("reportOnly").hidden=info.can_opt_in || uiPilot;
     el("withdraw").disabled=!info.can_opt_in;
     el("leave").disabled=false;
     agree.disabled=false;
+    statusLine.textContent="Read the study details before starting.";
   }catch(error){statusLine.textContent=error.message+" Reload this page to retry."}
+  finally{document.body.classList.remove("checking")}
 }
 el("withdraw").onclick=async()=>{
   if(!confirm("Withdraw model permission for all sessions on this link? This cannot be undone."))return;
@@ -149,17 +591,50 @@ el("leave").onclick=async()=>{
     const r=await fetch("/api/withdraw-study",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
     if(!r.ok)throw new Error();
     el("notice").hidden=true;
+    el("survey").hidden=true;
+    el("reviewStudy").hidden=true;
     statusLine.textContent="Your sessions have been deleted. This invitation is now closed.";
   }catch{statusLine.textContent="Deletion unconfirmed. Reload or contact the study owner with your receipt."}
 };
+async function respond(body){
+  const r=await fetch("/api/ui-response",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
+    body:JSON.stringify(body),keepalive:true,signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error();
+}
+function milestone(completed){
+  if(shareProgress)respond({permission:"progress-v1",completed}).catch(()=>{
+    // Milestones are best-effort. Never interrupt a block or retry with trial data.
+    console.warn("Milestone could not be confirmed.");
+  });
+}
+function offerSurvey(outcome){
+  if(!uiPilot)return;
+  const survey=el("survey"), button=el("sendSurvey"), rating=el("rating"), longest=el("longest");
+  rating.value=longest.value=el("surveyStatus").textContent="";
+  survey.hidden=rating.disabled=longest.disabled=false;
+  button.disabled=true;
+  survey.onchange=()=>{button.disabled=!rating.value && !longest.value};
+  button.onclick=async()=>{
+    button.disabled=rating.disabled=longest.disabled=true;
+    try{
+      await respond({permission:"feedback-v1",outcome,rating:Number(rating.value)||null,longest:Number(longest.value)||null});
+      el("surveyStatus").textContent="Thank you for your feedback.";
+    }catch{
+      button.disabled=rating.disabled=longest.disabled=false;
+      el("surveyStatus").textContent="Could not confirm. Please retry.";
+    }
+  };
+}
 async function upload() {
   el("retry").hidden = true;
   statusLine.textContent = "Saving your session and estimating your profile…";
   el("receiptId").textContent = receipt;
   el("receipt").hidden = false;
+  let report;
   try {
     const response = await fetch("/api/session", {method:"POST", headers:{...headers,"Content-Type":"application/json"},
-      body:JSON.stringify({session, receipt, consent:"timing-v2", study_agreed:true, training_opt_in:trainingOptIn}),
+      body:JSON.stringify({session, receipt, consent:"timing-v2", study_agreed:true, training_opt_in:trainingOptIn,
+        ui_consent:uiPilot?"ui-v1":undefined, progress_consent:shareProgress?"progress-v1":undefined}),
       signal:AbortSignal.timeout(30000)});
     if (!response.ok) {
       const problem = await response.json();
@@ -169,30 +644,91 @@ async function upload() {
       }
       throw new Error(problem.detail || "Server unavailable.");
     }
-    const report = await response.json();
-    const [cue,sd] = report.effective_estimates_cue_pct_motor_ms.standard;
-    const {preview,wide} = report.gains_pp;
-    el("estimates").textContent = "Baseline hit rate " + report.hit_pct.standard + "% · " +
-      (report.outside_training_range ? "Profile outside the model’s training range. Forecasts use the nearest supported limits." :
-       "Estimated cue reliability " + cue.toFixed(1) + "% · Motor variability " + sd.toFixed(1) + " ms");
-    el("gains").textContent = "Longer preview · predicted " + preview.predicted.toFixed(1) + " pp, observed " +
-      preview.observed + " pp. Wider window · predicted " + wide.predicted.toFixed(1) + " pp, observed " +
-      wide.observed + " pp. Changes are in percentage points from baseline.";
-    el("profile").hidden = false;
-    statusLine.textContent = "Session saved. Thank you for playing!";
+    report = await response.json();
   } catch (error) {
     statusLine.textContent = "Save unconfirmed. " + error.message + " Keep this page open and retry.";
     el("retry").hidden = false;
+    return;
+  }
+  statusLine.textContent = "Session saved. Thank you for playing!";
+  offerArcade();
+  if(journey)showCard(report);
+  else{
+    const [cue,sd]=report.effective_estimates_cue_pct_motor_ms.standard;
+    const [timing,gains]=el("classicProfile").querySelectorAll("p");
+    timing.textContent="Baseline hit rate "+report.hit_pct.standard+"% · "+(report.outside_training_range ?
+      "Profile outside the model’s training range. Forecasts use the nearest supported limits." :
+      "Estimated cue reliability "+cue.toFixed(1)+"% · Motor variability "+sd.toFixed(1)+" ms");
+    gains.textContent=["preview","wide"].map(k=>{
+      const gain=report.gains_pp[k];
+      return (k==="preview"?"Longer preview":"Wider window")+" · predicted "+gain.predicted.toFixed(1)+" pp, observed "+gain.observed+" pp.";
+    }).join(" ")+" Changes are in percentage points from baseline.";
+    el("classicProfile").hidden=false;
   }
 }
 el("retry").onclick = upload;
 const conditions = {practice:[120,50], standard:[120,50], preview:[300,50], wide:[120,75], retest:[120,50]};
 let blocks, block = 0, count, session, trial, last, frame, running = false;
 const lane = () => Math.random() < .5 ? "left" : "right";
+const stations = Array.from(document.querySelectorAll(".map li span"),item=>item.lastChild.textContent.trim());
+let markersEnabled = false;
+
+function showJourney(done,finished){
+  delete statusLine.dataset.quarter;
+  feedback.textContent="";
+  for(const [i,scene] of Array.from(el("landscapes").children).entries())scene.hidden=i!==done;
+  stations.forEach((name,i)=>{
+    const card=el("postcards").children[i];
+    card.classList.toggle("earned",i<done);
+    card.setAttribute("aria-label",name+(i<done?" collected":" locked"));
+    el("journeyProgress").children[i].classList.toggle("earned",i<done);
+  });
+  el("breakTag").textContent=done ? "Round "+done+" of 4" : "6 practice notes";
+  el("breakTitle").textContent=finished ? "Journey complete!" :
+    (done ? stations[done-1] : "Practice")+" complete!";
+  el("breakCopy").textContent=finished ? "All four postcards collected. You played 406 notes including practice." :
+    done ? "Postcard collected. Take a break for as long as you like." :
+    "Take a break. Each round unlocks a new postcard, whatever your score.";
+  el("completed").textContent=done*100+" / 400 notes";
+  el("journeyProgress").setAttribute("aria-valuenow",done*100);
+  el("remaining").textContent=finished ? "4 of 4 postcards" : "About "+(4-done)*2+" min of play left";
+  document.body.classList.add("rest");
+  el("breakTitle").focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+function showBreak(){
+  const done=block-1, finished=block===blocks.length;
+  if(done)milestone(done);
+  if(journey)showJourney(done,finished);
+  if(finished){
+    if(journey)document.body.classList.add("finished");
+    offerSurvey("finished");
+    start.hidden=true;
+    save.hidden=false;
+    stop.disabled=true;
+    if(token)upload();
+    else{
+      statusLine.textContent="No upload. Download your session before closing this page.";
+      offerArcade();
+    }
+    // Run after the game loop, without waiting for a slow or failed upload.
+    if(journey)setTimeout(()=>{if(el("results").hidden)showCard()},0);
+  }else{
+    statusLine.textContent=journey ? "Up next · "+stations[done]+" · 100 notes" :
+      "Take a break. Next block — "+blocks[block]+", 100 notes.";
+    start.textContent=journey ? "Start round "+block : "Start next block";
+    start.disabled=false;
+  }
+}
 
 function halt(message) {
+  if(session)offerSurvey("stopped");
+  shareProgress=el("progressAgree").checked=el("progressAgree").disabled=false;
   cancelAnimationFrame(frame);
   running = false;
+  document.body.classList.remove("rest");
+  delete statusLine.dataset.quarter;
+  markersEnabled=false;
   note.hidden = true;
   block = 0;
   trial = session = null;
@@ -208,8 +744,10 @@ function halt(message) {
     start.disabled = el("track").hidden = true;
   }
   stop.disabled = true;
+  showLobby(true);
+  statusLine.scrollIntoView({block:"nearest"});
 }
-stop.onclick = () => halt("Session discarded.");
+stop.onclick = () => halt("Gameplay discarded.");
 window.addEventListener("blur", () => {
   if (running) halt("Focus lost. Restart practice with this window in focus.");
 });
@@ -255,26 +793,16 @@ function tick(t) {
     feedback.textContent = !trial.valid ? "Frame delay · retrying" : offset == null ? "No response" :
         (hit ? "Hit" : trial.key !== trial.target ? "Wrong lane" : "Miss") + " · " + Math.round(offset) + " ms";
     session.trials.push(trial);
-    if (trial.valid) count++;
+    if (trial.valid) {
+      count++;
+      if(markersEnabled && block && count%25===0)statusLine.dataset.quarter=count/25;
+    }
     trial = null;
     if (count === (block ? 100 : 6)) {
       running = false;
       note.hidden = true;
       block++;
-      if (block === blocks.length) {
-        statusLine.textContent = "Complete. Download the local JSON file before closing the page.";
-        start.hidden = true;
-        save.hidden = false;
-        stop.disabled = true;
-        if (token) {
-          el("track").hidden = true;
-          upload();
-        }
-      } else {
-        statusLine.textContent = "Take a break. Next block — " + blocks[block] + ", 100 notes.";
-        start.textContent = "Start next block";
-        start.disabled = false;
-      }
+      showBreak();
       return;
     }
   }
@@ -283,15 +811,21 @@ function tick(t) {
 start.onclick = async () => {
   if (token && !block) {
     if (!agree.checked) return;
+    el("progressAgree").disabled=true;
     start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = true;
     statusLine.textContent = "Checking invitation and storage…";
     try {
       const info=await readiness();
+      if(info.ui_version!==(journey?"journey":"control") || info.ui_pilot!==uiPilot)
+        throw Error("Invitation changed. Reload before continuing.");
+      shareProgress=uiPilot && el("progressAgree").checked;
+      el("survey").hidden=true;
       if (info.order) order.value=info.order;
       trainingOptIn=!!info.can_opt_in && optIn.checked;
       receipt = crypto.randomUUID();
     } catch (error) {
       statusLine.textContent = error.message;
+      el("progressAgree").disabled=false;
       start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = false;
       return;
     }
@@ -299,6 +833,15 @@ start.onclick = async () => {
     el("notice").hidden = true;
     el("track").hidden = false;
   }
+  if (!block) {
+    markersEnabled=!token && el("markers").checked;
+    showLobby(false);
+  } else {
+    document.body.classList.remove("rest");
+    if(markersEnabled)statusLine.dataset.quarter=0;
+    window.scrollTo(0,0);
+  }
+  start.textContent=block ? "Start next block" : "Start practice";
   start.disabled = order.disabled = running = true;
   stop.disabled = false;
   feedback.textContent = "";
@@ -315,16 +858,326 @@ start.onclick = async () => {
     gaps.sort((a,b) => a-b);
     if (gaps[30] > 20 || gaps[56] > 34) { halt("Unstable frame timing. Close busy tabs and retry."); return; }
     session = {order:order.value, frame_ms:gaps[30], frame_limit_ms:Math.max(25, 2*gaps[30]), trials:[]};
+    milestone(0);
     frame = requestAnimationFrame(tick);
   }
   frame = requestAnimationFrame(check);
 };
-save.onclick = () => {
+function download(blob,filename){
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(session)], {type:"application/json"}));
-  link.download = "timing-session.json";
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+save.onclick = () => download(new Blob([JSON.stringify(session)], {type:"application/json"}),"timing-session.json");
+
+function summarize(trials){
+  const rates={standard:0,preview:0,wide:0,retest:0},marks=[],offsets=[];
+  let wrong=0,omitted=0;
+  for(const t of trials){
+    if(!t.valid || t.block==="practice")continue;
+    const correct=t.key!=null && t.key===t.target;
+    const offset=correct ? t.key_ms-t.beat_ms : null;
+    // All four rounds have exactly 100 valid notes, so a hit is one percentage point.
+    if(correct && Math.abs(offset)<=t.window_ms)rates[t.block]++;
+    if(t.block!=="standard")continue;
+    if(t.key==null){marks.push("omit");omitted++}
+    else if(!correct){marks.push("wrong");wrong++}
+    else{marks.push(offset);offsets.push(offset)}
+  }
+  offsets.sort((a,b)=>a-b);
+  const n=offsets.length;
+  const median=n ? (offsets[Math.floor((n-1)/2)]+offsets[Math.floor(n/2)])/2 : null;
+  return {rates,marks,wrong,omitted,median,n};
+}
+
+function signed(value,unit){
+  const rounded=Number(value.toFixed(1));
+  return (rounded>0?"+":"")+rounded+" "+unit;
+}
+
+function drawSignature(marks){
+  const graph=el("signature");
+  const range=Math.max(50,...marks.map(v=>Number.isFinite(v)?Math.ceil(Math.abs(v)/25)*25:0));
+  graph.replaceChildren();
+  function add(tag,attrs,text){
+    const node=document.createElementNS(graph.namespaceURI,tag);
+    for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+    if(text!=null)node.textContent=text;
+    graph.append(node);
+    return node;
+  }
+  for(const [y,label] of [[14,"+"+range],[72,"0 ms"],[130,"−"+range]]){
+    add("path",{d:"M52 "+y+"H752",stroke:y===72?"#9387bf":"#383353","stroke-dasharray":y===72?"none":"4 5"});
+    add("text",{x:0,y:y+5,fill:"#c2c4e1","font-size":14},label);
+  }
+  marks.forEach((v,i)=>{
+    const x=55+7*i;
+    let mark;
+    if(v==="wrong"){
+      mark=add("path",{d:"M"+(x-2.5)+" 146l5 5m0 -5l-5 5",stroke:"#ffda79","stroke-width":1.8});
+    }else if(v==="omit"){
+      mark=add("circle",{cx:x,cy:148,r:2.35,stroke:"#c2c4e1","stroke-width":1.5,fill:"none"});
+    }else{
+      const end=72-v*58/range;
+      mark=add("path",{d:"M"+x+" 72V"+end,"stroke-linecap":"round","stroke-width":4,
+        stroke:v<0?"#7cead6":v>0?"#ff9ebf":"#ffffff"});
+    }
+    const tip=document.createElementNS(graph.namespaceURI,"title");
+    tip.textContent="Note "+(i+1)+" · "+(v==="wrong"?"Wrong key":v==="omit"?"No tap":signed(v,"ms"));
+    mark.append(tip);
+  });
+}
+
+function describeGains(preview,wide){
+  if(preview===wide){
+    if(preview===0)return "Both settings matched your baseline.";
+    return "Both settings finished "+Math.abs(preview)+" pp "+(preview>0?"above":"below")+" baseline.";
+  }
+  if(preview<0 && wide<0)return "Both settings finished below your baseline.";
+  const better=preview>wide?"Longer preview":"Wider window";
+  const best=Math.max(preview,wide);
+  return best===0 ? better+" matched baseline. The other setting finished lower." :
+    better+" had the higher hit rate, "+best+" pp above baseline.";
+}
+
+function showCard(report){
+  const stats=summarize(session.trials);
+  const {rates,median,n}=stats;
+  el("hitRate").textContent=rates.standard+"%";
+  el("median").textContent=n?signed(median,"ms"):"Not enough taps";
+  el("median").classList.toggle("empty",!n);
+  el("sampleCount").textContent=n+" / 100";
+  el("wrongCount").textContent=stats.wrong;
+  el("omitCount").textContent=stats.omitted;
+  drawSignature(stats.marks);
+  const table=el("gains");
+  table.replaceChildren();
+  for(const [key,name] of [["standard","Baseline"],["preview","Longer preview"],["wide","Wider window"],["retest","Retest"]]){
+    const row=table.insertRow(),prediction=report?.gains_pp?.[key];
+    const label=document.createElement("th");
+    label.scope="row";
+    label.textContent=name;
+    row.append(label);
+    row.insertCell().textContent=rates[key]+"%";
+    row.insertCell().textContent=prediction?signed(prediction.predicted,"pp"):"—";
+    row.insertCell().textContent=key==="standard"?"—":signed(rates[key]-rates.standard,"pp");
+  }
+  el("outcome").textContent=describeGains(rates.preview-rates.standard,rates.wide-rates.standard);
+  el("source").textContent=token?"Local results only · No AI report received.":"Local practice · No upload or AI prediction.";
+  if(report){
+    const [cue,sd]=report.effective_estimates_cue_pct_motor_ms.standard;
+    el("estimates").textContent=report.outside_training_range ?
+      "Outside the model’s training range. Forecasts use the nearest supported limits." :
+      "Estimated cue reliability "+cue.toFixed(1)+"% · Motor variability "+sd.toFixed(1)+" ms";
+    el("source").textContent=report.served_model_id?"Forecast model · "+report.served_model_id:"";
+    el("profile").hidden=false;
+  }
+  el("downloadArt").onclick=()=>saveArtwork(rates.standard,median);
+  el("results").hidden=false;
+}
+
+el("downloadReport").onclick=()=>{
+  // Only the card travels with this file. No page URL, storage controls, or scripts.
+  const html='<!doctype html><html lang="en"><meta charset="utf-8">'+
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'+
+    '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+    '<title>Beat Journey · Private performance report</title>'+el("cardRules").outerHTML+
+    '<body style="background:#101123">'+el("rhythmCard").outerHTML+'</body></html>';
+  download(new Blob([html],{type:"text/html;charset=utf-8"}),"beat-journey-private-report.html");
 };
+
+function saveArtwork(hit,median){
+  // Draw only decorative artwork and two aggregates. Never screenshot the private report.
+  const canvas=document.createElement("canvas");
+  canvas.width=1120;canvas.height=690;
+  const ctx=canvas.getContext("2d");
+  ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle="#14142e";
+  ctx.fillRect(0,0,1120,690);
+  ctx.drawImage(el("sunset"),0,0,1120,300);
+  const shade=ctx.createLinearGradient(0,0,620,0);
+  shade.addColorStop(0,"#120f2a");shade.addColorStop(1,"#120f2a00");
+  ctx.fillStyle=shade;
+  ctx.fillRect(0,0,620,300);
+  ctx.drawImage(el("lettering"),54,59,432,144);
+  function text(value,x,y,size,color){
+    ctx.fillStyle=color;
+    ctx.font="bold "+size+"px system-ui";
+    ctx.fillText(value,x,y);
+  }
+  text("R H Y T H M   C A R D",58,246,23,"#f7eaff");
+  text("Baseline hit rate",58,365,26,"#c8c4e6");
+  text("Median offset",578,365,26,"#c8c4e6");
+  text(hit+"%",54,448,75,"#7cead6");
+  text(median==null?"Not enough taps":signed(median,"ms"),574,448,median==null?43:75,"#ffda79");
+  document.querySelectorAll("#postcards canvas").forEach((c,i)=>ctx.drawImage(c,58+256*i,489,236,127));
+  text("Timing Lab",58,662,23,"#c8c4e6");
+  text("4 rounds complete",842,662,23,"#c8c4e6");
+  canvas.toBlob(blob=>download(blob,"beat-journey-card.png"),"image/png");
+}
+
+// Prepaint all scenery before the display check, with a separate random stream.
+function paintLobby(){
+  const title=el("lettering").getContext("2d");
+  const glyphs={
+    B:[62,51,51,62,51,51,62],E:[63,48,48,62,48,48,63],A:[30,51,51,63,51,51,51],
+    T:[63,12,12,12,12,12,12],J:[31,3,3,3,51,51,30],O:[30,51,51,51,51,51,30],
+    U:[51,51,51,51,51,51,30],R:[62,51,51,62,54,51,51],N:[51,59,59,63,55,55,51],
+    Y:[51,51,51,30,12,12,12]
+  };
+  for(const [line,word] of ["BEAT","JOURNEY"].entries()){
+    for(const d of [4,2,0]){
+      [...word].forEach((letter,i)=>glyphs[letter].forEach((bits,y)=>{
+        title.fillStyle=d===4?"#151029":d===2?(line?"#af4d48":"#8d6acf"):(line?(y<4?"#ffdf76":"#ffba54"):"#fff9f1");
+        for(let x=0;x<6;x++)if(bits&(32>>x))title.fillRect(i*14+2*x+Math.floor((7-y)/2),line*17+y*2+d,2,2);
+      }));
+    }
+  }
+  const scene=(canvas,which)=>{
+    const ctx=canvas.getContext("2d"),w=canvas.width,h=canvas.height,hero=w===560;
+    const [top,mid,glow,sun,far,near,water]=[
+      ["#241751","#7742ad","#ff927b","#ffea9b","#9d579a","#4f3687","#35296e"],
+      ["#a35a97","#ff9070","#ffd578","#fff9bb","#b35e78","#783e76","#512e66"],
+      ["#1559ac","#43bfe0","#96f9ec","#fffcc6","#3784be","#18549e","#102d73"],
+      ["#382060","#b3459f","#ff8ca7","#fee5ad","#973f88","#39236d","#231945"],
+      ["#140f4b","#4936a4","#b193ff","#eee5ff","#6451bc","#34277a","#171442"]
+    ][which];
+    let seed=41+which;
+    function rand(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(seed/4294967296*n)}
+    function box(color,x,y,width=1,height=1){
+      ctx.fillStyle=color;ctx.fillRect(Math.floor(x),Math.floor(y),Math.ceil(width),Math.ceil(height));
+    }
+    function fade(y,end,...colors){
+      const g=ctx.createLinearGradient(0,y,0,end);
+      colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));
+      return g;
+    }
+    const horizon=hero?104:36,sx=hero?380:w/2,sy=hero?65:21,r=hero?33:10;
+    box(fade(0,horizon,top,mid,glow),0,0,w,horizon);
+    const halo=ctx.createRadialGradient(sx,sy,0,sx,sy,r*3.9);
+    halo.addColorStop(0,glow);halo.addColorStop(1,glow+"00");
+    box(halo,0,0,w,horizon);
+    for(let i=0;i<(hero?230:46);i++){
+      const x=rand(w),y=rand(sy);
+      box("#fff6f1"+(i%3?"85":"ec"),x,y);
+      if(i%16===0){box("#fff0ce",x-1,y,3);box("#fff0ce",x,y-2,1,5)}
+    }
+    if(hero){
+      for(const [x,y] of [[297,14],[449,17],[219,39]]){
+        for(let j=0;j<18;j++)box(j<4?"#fff8de":"#ffccec88",x+j,y-Math.floor(j/2),2);
+      }
+      for(let i=0;i<24;i++){
+        const x=rand(w),y=24+rand(60),color=y<50?"#da7aba4d":"#ffb19480";
+        for(let j=0;j<12;j++)box(color,x+rand(36),y+rand(4),4+rand(19));
+      }
+    }
+    const disk=fade(sy-r,sy+r,sun,which===4?sun:glow);
+    for(let y=-r;y<=r;y++){
+      const width=Math.round(Math.sqrt(r*r-y*y));
+      if(hero && which!==4 && y>0 && y%5<1+Math.floor(y/15))continue;
+      box(disk,sx-width,sy+y,width*2);
+    }
+    for(const layer of [0,1]){
+      const color=layer?near:far;
+      let last=horizon;
+      for(let x=0;x<w;x++){
+        const v=hero?x:x*3;
+        const ridge=Math.abs(Math.sin(v*.032+layer*2))*.62+Math.sin(v*.085+layer)*.18+Math.sin(v*.23)*.06;
+        const depth=hero?Math.min(1,Math.abs(x-sx)/100):.65;
+        const y=horizon-Math.floor((hero?1:.42)*(layer?5:11)+(hero?46:17)*depth*(ridge+.23)*(layer ? .63 : 1)+rand(3));
+        box(color,x,y,1,horizon-y);
+        if(hero && (x<sx?y>last:y<last))box(layer?"#77479b":"#e580a4",x,y,1,rand(5));
+        last=y;
+      }
+    }
+    if(which===0||which===3){
+      const skyline=which===0?"#322463":"#251943";
+      for(let x=0;x<w;){
+        const bw=hero?3+rand(8):3+rand(5);
+        if(!hero || x<342 || x>424){
+          const y=horizon-4-rand(which===0?19:hero?48:23);
+          box(skyline,x,y,bw,horizon-y);
+          if(rand(4)===0){box(skyline,x+2,y-6,1,6);box("#ffa495",x+2,y-6)}
+          for(let j=y+2;j<horizon;j+=3)for(let k=x+1;k<x+bw-1;k+=3)
+            if(rand(4)===0)box(rand(2)?"#ffca83":"#f386ce",k,j,2);
+        }
+        x+=bw;
+      }
+    }
+    box(fade(horizon,h,near,water),0,horizon,w,h-horizon);
+    for(let i=0;i<(hero?470:95);i++){
+      const x=rand(w),y=horizon+rand(h-horizon);
+      box(rand(2)?glow+"52":water+"ac",x,y,1+rand(hero?21:7));
+    }
+    for(let y=horizon;y<h;y++){
+      const span=r*(h-y)/(h-horizon)+4;
+      box(y%4?glow:sun,sx-rand(span),y,rand(span*1.5));
+    }
+    if(!hero)return;
+    if(which===2){
+      // A small sailboat against the open water.
+      for(let y=0;y<22;y++){
+        box("#fff4ca",332-y*.7,94+y,1+y*.7);
+        if(y>6)box("#ffac83",335,94+y,1+(y-6)*.65);
+      }
+      box("#183369",314,117,34,2);box("#183369",317,119,27,2);
+    }
+    const ink="#130f2c";
+    function pine(x,y,size){
+      box(ink,x-1,y-size,2,size);
+      for(let j=0;j<size*.9;j++){
+        const width=j*.17*(1+(j%9)/14);
+        box(ink,x-width,y-size+j,2*width+1+rand(3));
+      }
+    }
+    for(let i=0;i<40;i++){
+      const x=rand(w);
+      if(x<285||x>506)pine(x,h+2,24+rand(58));
+    }
+    pine(539,149,128);pine(519,142,84);pine(258,146,60);
+    for(let x=0;x<w;x++)if(x>413||x<319){
+      const edge=Math.max(0,Math.abs(x-365)-45);
+      box(ink,x,141-Math.min(22,edge*.19)+rand(4),1,40);
+    }
+    // A headphone-wearing cat on a little lookout above the lake.
+    box("#b35e92",431,131,90,2);box(ink,426,133,96,20);
+    const cat=[
+      "   o           o   ","   oo  ppppp  oo   ","   opoovvvvvoopo   ",
+      "   ooooooooovooo   ","  vooooooooooooov  ","  vooooooooooooov  ",
+      " aaooooooooooooobb "," aaooooooooooooobb "," bbooooooooooooovv ",
+      "   ooooooooooooo   ","     ooooooooo     ","      ooooooo      ",
+      "     pooooooov     ","     oooooooov     ","    pooooooooov    ",
+      "    oooooooooov   v","   pooooooooooov  o","   oooooooooooov  o",
+      "   ooooooooooooo oo","  oooooooooooooooo "," oooooooooooooooo  "
+    ];
+    const colors={o:ink,p:"#ffac78",v:"#7953ab",a:"#83fded",b:"#35b9cf"};
+    cat.forEach((line,y)=>[...line].forEach((ch,x)=>{if(colors[ch])box(colors[ch],452+2*x,90+2*y,2,2)}));
+  };
+  scene(el("sunset"),0);
+  document.querySelectorAll(".map canvas").forEach((c,i)=>scene(c,i+1));
+  for(let i=0;i<=stations.length;i++){
+    const view=document.createElement("canvas");
+    view.width=560;view.height=150;
+    scene(view,i);
+    el("landscapes").append(view);
+    if(!i)continue;
+    const item=document.createElement("li"),card=document.createElement("canvas");
+    card.width=104;card.height=56;
+    card.setAttribute("aria-hidden","true");
+    scene(card,i);
+    item.append(card,stations[i-1]);
+    el("postcards").append(item);
+  }
+  let wave="";
+  for(let i=0;i<64;i++){
+    const amp=Math.round(2+Math.abs(Math.cos(i*1.55)*Math.sin(i*.21)+.22*Math.sin(i*3.2))*20);
+    wave+="M"+(3+i*5)+" "+(28-amp)+"v"+2*amp;
+  }
+  el("wave").setAttribute("d",wave);
+}
+paintLobby();
 </script>
+</body>
 </html>

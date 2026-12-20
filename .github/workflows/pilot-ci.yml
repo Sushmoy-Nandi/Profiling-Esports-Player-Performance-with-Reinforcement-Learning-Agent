@@ -26,7 +26,7 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: |
-          python -m pip install -r requirements.txt -r pilot/online/requirements.txt httpx
+          python -m pip install -r requirements.txt -r pilot/online/requirements.txt httpx playwright
           python -m pip install --no-deps -e .
       - name: Test recovery, leakage controls and promotion criteria
         run: python -m unittest discover -s tests
@@ -36,6 +36,8 @@ jobs:
           echo 'eda1f781282513551e4db57b8f82406c553c592b952bbf13f0d5f1f85e0c2498  build/online/weights.npz' | sha256sum --check
       - name: Exercise the staged API
         run: python pilot/online/test_api.py
+      - name: Replay both study interfaces and verify Arcade isolation in Chrome
+        run: python pilot/online/test_onboarding.py
       - name: Replay synthetic cohorts in disposable PostgreSQL
         env:
           CI_POSTGRES: postgresql://postgres@127.0.0.1:5432/postgres
@@ -47,7 +49,7 @@ jobs:
           import hashlib, json
           from pathlib import Path
           files = {p.as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-                   for p in Path(".").rglob("*") if p.suffix in {".py", ".toml", ".npz", ".txt"}}
+                   for p in Path(".").rglob("*") if p.suffix in {".py", ".toml", ".npz", ".txt", ".html"}}
           Path("verified.json").write_text(json.dumps(files, sort_keys=True))
           from retrain import verified_release
           assert verified_release()

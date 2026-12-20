@@ -15,7 +15,8 @@ class Sandbox:
         self.conn = conn
         self.name = "validation_test_" + uuid4().hex
         conn.execute("CREATE SCHEMA " + self.name)
-        for script in ("schema", "reader", "step11", "step13", "step13", "model_registry", "monitor", "monitor"):
+        for script in ("schema", "reader", "step11", "step13", "step13", "model_registry", "monitor", "monitor",
+                       "engagement", "engagement"):
             sql = Path(f"pilot/online/{script}.sql").read_text(encoding="utf-8")
             self.execute(sql.replace("SCHEMA public", "SCHEMA "+self.name))
 

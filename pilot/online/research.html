@@ -78,9 +78,29 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <p>Issue one link per person. Save it now and reuse it for repeat visits. Only a digest is stored.
 Links expire in 90 days. The server assigns the next block order. Device checks are always excluded.</p>
 <p><label><input type="checkbox" id="review" autocomplete="off"> I confirm the applicable study and training consent review is complete.</label></p>
-<div class="tools sub"><button class="primary" id="issue" disabled>Create participant link</button><button id="device">Create test link</button></div>
+<div class="tools sub"><button class="primary" id="issue" disabled>Create participant link</button><button id="device">Create device test link</button></div>
+<p>First observe 5–8 volunteers with separate device links. Ask where play felt repetitive, how much time remained and whether the card made sense. Avoid score coaching. Keep only consented aggregate observations.</p>
+<label><input type="checkbox" id="uiReview" autocomplete="off"> Usability checks, UI study review, consent and comparison criteria are complete.</label>
+<div class="tools sub"><button id="issueUI" disabled>Create randomized UI pilot link</button><small>Separate from model data. Paused during validation.</small></div>
 <div id="issued" hidden><p id="assigned"></p><input id="url" readonly aria-label="Private invitation URL"> <button id="copy">Copy link</button></div>
 <p id="issuedStatus" role="status"></p>
+</details>
+</article>
+<article class="sub">
+<details id="uiPanel"><summary>Interface A/B pilot · Control vs. Journey</summary>
+<p>One private link per person. Only volunteers sharing milestones enter the completion rate. Missing updates can reflect connection loss. Unconfirmed saves are separate from incomplete play.</p>
+<div class="tools">
+<label>Order <select id="uiOrder"><option value="all">Both</option><option>A</option><option>B</option></select></label>
+<label>Saved timing <select id="uiFrame"><option value="all">All displays</option><option value="fast">Under 14 ms</option><option value="standard">14–20 ms</option></select></label>
+</div>
+<p id="uiStatus" class="hint" role="status"></p>
+<div id="uiData" hidden>
+<div class="table"><table class="num"><thead><tr><th>Interface</th><th>Issued</th><th>Started</th><th>Round 1</th><th>Round 2</th><th>Round 3</th><th>Finished</th><th>Saved</th></tr></thead><tbody id="uiCounts"></tbody></table></div>
+<p>Timing uses the first saved play per link, including people who skipped milestones. Display filters apply only to timing. Differences are Journey minus Control, in percentage points for rates. Timing intervals require 30 people per arm.</p>
+<div class="table"><table class="num"><thead><tr><th>Measure</th><th>Control (n)</th><th>Journey (n)</th><th>Difference</th><th>95% interval</th><th>Target</th></tr></thead><tbody id="uiMetrics"></tbody></table></div>
+<h3>Voluntary feedback</h3>
+<div class="table"><table class="num"><thead><tr><th>Interface</th><th>When</th><th>Boredom / 5 (n)</th><th>Longest · R1</th><th>R2</th><th>R3</th><th>R4</th></tr></thead><tbody id="uiFeedback"></tbody></table></div>
+</div>
 </details>
 </article>
 <div class="row sub"><h2>Session analysis</h2>
@@ -123,22 +143,29 @@ const date=s=>new Date(s.created_at).toLocaleString();
 let sessions=[],current,expiry,loading=false;
 $("review").checked=false;
 $("review").onchange=()=>{$("issue").disabled=!$("review").checked};
-async function issue(device){
-  $("issue").disabled=$("device").disabled=true;
+$("uiReview").checked=false;
+function updateUIButton(){
+  $("issueUI").disabled=!$("uiReview").checked || !latest || latest.pending?.length>0 || $("device").disabled;
+}
+$("uiReview").onchange=updateUIButton;
+async function issue(device,pilot=false){
+  $("issue").disabled=$("device").disabled=$("issueUI").disabled=true;
   $("issued").hidden=true;$("issuedStatus").textContent="Creating invitation…";
   try{
     const r=await fetch("/research/invitations",{method:"POST",headers:{"Content-Type":"application/json","X-Pilot-Action":"invite"},
-      body:JSON.stringify({device_check:device,review_confirmed:$("review").checked})});
+      body:JSON.stringify({device_check:device,ui_pilot:pilot,review_confirmed:$(pilot?"uiReview":"review").checked})});
     if(r.status===401){location.reload();return}
+    if(r.status===409){$("issuedStatus").textContent="Wait until validation closes.";return}
     if(!r.ok)throw Error();
     const info=await r.json();
-    $("assigned").textContent=info.group+" · Order "+info.order+" · Copy before leaving this page";
+    $("assigned").textContent=info.group+(info.ui_version?" · "+info.ui_version:"")+" · Order "+info.order+" · Copy before leaving this page";
     $("url").value=location.origin+"/#invite="+info.token;
     $("issued").hidden=false;$("issuedStatus").textContent="";
   }catch{$("issuedStatus").textContent="Could not issue link. Check the connection and retry."}
-  finally{$("issue").disabled=!$("review").checked;$("device").disabled=false}
+  finally{$("issue").disabled=!$("review").checked;$("device").disabled=false;updateUIButton()}
 }
 $("issue").onclick=()=>issue(false);$("device").onclick=()=>issue(true);
+$("issueUI").onclick=()=>issue(false,true);
 $("copy").onclick=async()=>{
   $("url").select();
   try{await navigator.clipboard.writeText($("url").value);$("issuedStatus").textContent="Link copied."}
@@ -151,6 +178,31 @@ function row(id,values){
     if(v instanceof Node)cell.append(v);else cell.textContent=v;
   }
 }
+let uiRequest=0;
+async function compareUI(){
+  if(!$("uiPanel").open)return;
+  const request=++uiRequest,order=$("uiOrder").value,frame=$("uiFrame").value;
+  $("uiData").hidden=true;
+  $("uiStatus").textContent="Loading comparison…";
+  try{
+    const data=await get("?order="+order+"&frame="+frame,"/research/ui-pilot");
+    if(request!==uiRequest)return;
+    const number=x=>x==null?"—":x.toFixed(2);
+    for(const id of ["uiCounts","uiMetrics","uiFeedback"])$(id).replaceChildren();
+    ["Control","Journey"].forEach((name,i)=>{
+      row("uiCounts",[name,...data.counts[i]]);
+      data.feedback[i].forEach((f,j)=>row("uiFeedback",[name,j?"Stopped":"Finished",number(f.rating)+" ("+f.n+")",...f.rounds]));
+    });
+    data.metrics.forEach((m,i)=>row("uiMetrics",[m.label,...m.means.map((v,j)=>number(v)+" ("+m.n[j]+")"),
+      number(m.delta),m.low==null?"—":number(m.low)+" to "+number(m.high),(i?"±":"≥ +")+m.limit]));
+    const decision=order!=="all"||frame!=="all"?"Subgroup only. Review the full sample before deciding.":
+      data.metrics.every(m=>m.passed)?"Targets met. Review subgroups and missing data before any release.":
+      "Keep the current study UI. Sample size or confidence limits do not meet all targets.";
+    $("uiStatus").textContent=decision+" Provisional minimum of "+data.minimum+" per arm per measure. No automatic switch.";
+    $("uiData").hidden=false;
+  }catch(e){if(request===uiRequest)$("uiStatus").textContent=e.message}
+}
+$("uiPanel").ontoggle=$("uiOrder").onchange=$("uiFrame").onchange=compareUI;
 function cards(id,items){
   $(id).replaceChildren();
   for(const [title,value,sub] of items){
@@ -168,6 +220,7 @@ function outcome(r,k){
 function flat(s){
   const r=s.report, g=r.gains_pp, e=r.effective_estimates_cue_pct_motor_ms;
   return {receipt:s.receipt,created_at:s.created_at,order:r.order,consent:s.consent,
+    ui_version:r.ui_version,ui_consent:r.ui_consent,progress_consent:r.progress_consent,
     participant_id:s.participant_id,group:s.study_group,training_opt_in:s.training_opt_in,eligibility:s.eligibility,
     unusual_timing:r.unusual_timing,unreliable_frames:r.unreliable_frames,served_model_id:r.served_model_id,
     protocol_version:r.protocol_version,feature_version:r.feature_version,base_model_hash:r.base_model_hash,fallback_reason:r.fallback_reason,
@@ -276,7 +329,7 @@ function list(){
     const d=flat(s),link=document.createElement("button"),badge=document.createElement("span");
     link.className="link";link.title=s.receipt;link.textContent=s.receipt.slice(0,8);link.onclick=()=>openSession(s,link);
     badge.className=d.outside_range?"badge flag":"badge";badge.textContent=d.outside_range?"Outside":"Within";
-    const usage = d.eligibility==="eligible" ? d.group : d.eligibility.replaceAll("_"," ");
+    const usage = d.ui_consent ? "UI pilot · "+d.ui_version : d.eligibility==="eligible" ? d.group : d.eligibility.replaceAll("_"," ");
     row("rows",[link,usage,date(s),d.order,versionOf(s),pct(d.baseline_pct),pct(d.cue_pct),ms(d.motor_sd_ms),d.predicted,d.observed,badge]);
   }
 }
@@ -329,8 +382,8 @@ $("json").onclick=()=>download(current.receipt+".json",JSON.stringify(current,nu
 $("version").onchange=()=>overview(latest.synthetic,latest.rejections);
 $("search").oninput=list;$("filter").onchange=list;$("block").onchange=trials;
 function message(text=""){$("alert").textContent=text;$("alert").hidden=!text}
-async function get(path){
-  const res=await fetch("/research/sessions"+path,{cache:"no-store",signal:AbortSignal.timeout(25000)});
+async function get(path,base="/research/sessions"){
+  const res=await fetch(base+path,{cache:"no-store",signal:AbortSignal.timeout(25000)});
   if(res.status===401){location.replace("/research");throw Error("Session expired.")}
   if(!res.ok)throw Error(res.status===404?"Session no longer available.":"Cannot load data. Refresh to try again.");
   return res.json();
@@ -350,6 +403,8 @@ async function refresh(){
     clearTimeout(expiry);
     expiry=setTimeout(()=>location.replace("/research"),(data.seconds_left+1)*1000);
     latest=data;
+    updateUIButton();
+    compareUI();
     monitor(data.monitor);
     const pending=data.pending?.[0];
     $("pending").hidden=!pending;

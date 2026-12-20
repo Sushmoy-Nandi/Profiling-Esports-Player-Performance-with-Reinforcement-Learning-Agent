@@ -44,6 +44,7 @@ def replay(db):
     db.populate(40, "development")
     frozen = run(0)
     assert frozen["reason"] == "candidate_frozen", frozen
+    assert db.execute("SELECT * FROM public.pilot_assign_ui('blocked')").fetchone() is None
     assert run(0)["reason"] == "already_checked"
     assert run(1)["reason"] == "evaluation_size"
     db.populate(30, "evaluation")
@@ -61,6 +62,8 @@ def replay(db):
     assert artifact["model_id"] == frozen["candidate_id"]
     from test_step15 import exercise
     exercise(db, artifact, run)
+    from test_step19 import exercise_ui
+    exercise_ui(db)
     try:
         check_candidate(dict(artifact, model_id="edited"), main.config, main.model_hash)
     except ValueError:

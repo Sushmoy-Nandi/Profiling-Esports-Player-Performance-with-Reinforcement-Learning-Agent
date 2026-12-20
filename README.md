@@ -1,6 +1,8 @@
 # Same score, different players
 
-[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Run locally](#run-the-demo) · [Local pilot protocol](pilot/README.md)
+[Try the live Streamlit demo](https://same-score-different-players.streamlit.app/) · [Run locally](#run-the-demo) · [Pilot protocol](pilot/README.md)
+
+[Timing Lab practice](https://two-lane-timing-pilot.vercel.app/) and [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) are public. Neither uploads play. If you have a private study invitation, use it before playing Arcade to avoid extra practice.
 
 **Open RL profiles** to compare two simulated players who each hit 69 of 100 notes. Select **Score only**, then **Timing and error types**. The score alone produces identical forecasts. With timing data the model predicts different benefits from a longer preview and a wider hit window. In fresh trials player 100 clearly benefited more from preview, while player 106 had a near tie.
 

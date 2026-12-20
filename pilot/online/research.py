@@ -1,8 +1,11 @@
 """Read-only pilot views. The game invitation is never a research credential."""
 import json
+from math import hypot, sqrt
 import os
 from pathlib import Path
 import secrets
+from statistics import mean, variance
+from typing import Literal
 import tomllib
 from time import time
 from uuid import UUID
@@ -78,6 +81,85 @@ def login(data: Login, response: Response):
 @router.post("/logout", status_code=204)
 def logout(response: Response):
     response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+
+
+# Provisional design targets. Freeze these before recruitment. Never auto-switch the study UI.
+MIN_PER_ARM = 200
+MIN_GAIN_PP = 5
+LIMITS = {
+    "baseline": ("Baseline hit (%)", 5), "bias": ("Signed offset (ms)", 5),
+    "spread": ("Offset SD (ms)", 5), "wrong": ("Wrong lane (%)", 3),
+    "omissions": ("Omitted (%)", 3), "invalid": ("Invalid frames (%)", 2),
+    "break_seconds": ("Mean break (s)", 10), "retest": ("Retest change (pp)", 5),
+    "preview": ("Preview gain (pp)", 5), "wide": ("Window gain (pp)", 5),
+}
+
+
+def completion_interval(values):
+    # Wilson limits for Newcombe's independent proportion difference, including 0% and 100%.
+    n, p, z = len(values), mean(values)/100, 1.96
+    center = (p + z*z/(2*n))/(1 + z*z/n)
+    half = z*sqrt(p*(1-p)/n + z*z/(4*n*n))/(1 + z*z/n)
+    return 100*(p-center+half), 100*(center+half-p)
+
+
+def compare(groups, key, label, limit):
+    samples = [[r[key] for r in group if r.get(key) is not None] for group in groups]
+    means = [mean(x) if x else None for x in samples]
+    n = [len(x) for x in samples]
+    delta = low = high = None
+    passed = False
+    if min(n):
+        delta = means[1]-means[0]
+        if key == "completion":
+            (al, ah), (bl, bh) = map(completion_interval, samples)
+            low, high = delta-hypot(ah, bl), delta+hypot(al, bh)
+            passed = low >= limit
+        elif min(n) >= 30:
+            half = 1.96*sqrt(sum(variance(x)/len(x) for x in samples))
+            low, high = delta-half, delta+half
+            passed = low >= -limit and high <= limit
+    return dict(label=label, means=means, n=n, delta=delta, low=low, high=high, limit=limit,
+                passed=passed and min(n) >= MIN_PER_ARM)
+
+
+def ui_summary(rows, frame="all"):
+    groups = [[r for r in rows if r["ui_arm"] == arm] for arm in ("control", "journey")]
+    counts, feedback = [], []
+    for group in groups:
+        starters = [r for r in group if r["stage"] is not None]
+        for r in starters:
+            r["completion"] = 100 * (r["stage"] == 4)
+        counts.append([len(group), len(starters),
+                       *(sum(r["stage"] >= i for r in starters) for i in range(1, 5)),
+                       sum(bool(r["confirmed"]) for r in starters)])
+        answers = []
+        for state in ("finished", "stopped"):
+            ratings = [r[state+"_rating"] for r in group if r[state+"_rating"]]
+            rounds = [r[state+"_round"] for r in group]
+            answers.append(dict(n=len(ratings), rating=mean(ratings) if ratings else None,
+                                rounds=[rounds.count(i) for i in range(1, 5)]))
+        feedback.append(answers)
+    quality = []
+    for group in groups:
+        saved = [r for r in group if r["hits"] and
+                 (frame == "all" or (r["frame_ms"] < 14) == (frame == "fast"))]
+        for r in saved:
+            r["baseline"] = r["hits"]["standard"]
+            for k in ("retest", "preview", "wide"):
+                r[k] = r["hits"][k]-r["baseline"]
+        quality.append(saved)
+    metrics = [compare(groups, "completion", "Completion (%)", MIN_GAIN_PP)]
+    metrics.extend(compare(quality, key, *spec) for key, spec in LIMITS.items())
+    return dict(counts=counts, feedback=feedback, metrics=metrics, minimum=MIN_PER_ARM)
+
+
+@router.get("/ui-pilot", dependencies=[Depends(require_access)])
+def ui_pilot(order: Literal["all", "A", "B"] = "all", frame: Literal["all", "fast", "standard"] = "all"):
+    with reader() as db:
+        rows = db.execute("SELECT * FROM public.pilot_ui_sample WHERE %s='all' OR block_order=%s",
+                          (order, order)).fetchall()
+    return ui_summary(rows, frame)
 
 
 @router.get("/sessions")

@@ -67,12 +67,27 @@ class Submission(Record):
     consent: Literal["timing-v1", "timing-v2"]
     study_agreed: bool = False
     training_opt_in: bool = False
+    ui_consent: Literal["ui-v1"] | None = None
+    progress_consent: Literal["progress-v1"] | None = None
     session: Session
 
 
 class Invitation(Record):
     device_check: bool
     review_confirmed: bool
+    ui_pilot: bool = False
+
+
+class Progress(Record):
+    permission: Literal["progress-v1"]
+    completed: int = Field(ge=0, le=4)
+
+
+class Feedback(Record):
+    permission: Literal["feedback-v1"]
+    outcome: Literal["finished", "stopped"]
+    rating: int | None = Field(default=None, ge=1, le=5)
+    longest: int | None = Field(default=None, ge=1, le=4)
 
 
 def authorize(header, name):
@@ -93,9 +108,9 @@ def invited(authorization: str = Header("")):
     digest = personal_hash(authorization)
     if digest is None:
         authorize(authorization, "PILOT_INVITE")
-        return None, None, False
+        return None, None, False, "control", False
     with connect() as db:
-        row = db.execute("SELECT * FROM public.pilot_lookup(%s)", (digest,)).fetchone()
+        row = db.execute("SELECT * FROM public.pilot_entry(%s)", (digest,)).fetchone()
     if row is None:
         raise HTTPException(403, "Invalid or expired invitation.")
     return digest, *row
@@ -139,16 +154,29 @@ def game():
     return (root / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/arcade", response_class=HTMLResponse)
+def arcade():
+    return (root / "arcade.html").read_text(encoding="utf-8")
+
+
 @app.post("/research/invitations", dependencies=[Depends(require_access)])
 def issue(data: Invitation, request: Request):
     if request.headers.get("x-pilot-action") != "invite":
         raise HTTPException(403, "Use the research dashboard.")
+    if data.device_check and data.ui_pilot:
+        raise HTTPException(422, "Choose one invitation type.")
     if not data.device_check and not data.review_confirmed:
         raise HTTPException(422, "Confirm study review before issuing participant invitations.")
     token = "p2_" + secrets.token_urlsafe(24)
+    digest = personal_hash("Bearer " + token)
     with connect() as db:
+        if data.ui_pilot:
+            row = db.execute("SELECT * FROM public.pilot_assign_ui(%s)", (digest,)).fetchone()
+            if not row:
+                raise HTTPException(409, "Wait until the current validation round closes.")
+            return {"token": token, "order": row[0], "group": "UI pilot", "ui_version": row[1]}
         order, cohort = db.execute("SELECT * FROM public.pilot_assign(%s,%s)",
-                                   (personal_hash("Bearer " + token), data.device_check)).fetchone()
+                                   (digest, data.device_check)).fetchone()
     return {"token": token, "order": order, "group": cohort}
 
 
@@ -177,13 +205,30 @@ def withdraw_study(authorization: str = Header("")):
 
 @app.get("/api/ready")
 def ready(invitation=Depends(invited)):
-    _, order, allowed = invitation
+    _, order, allowed, ui, pilot = invitation
     with connect() as db:
         available = db.execute("""select has_function_privilege(
             'public.pilot_monitored_submit(text,uuid,text,boolean,text,jsonb,jsonb,bigint,numeric[])','EXECUTE')""").fetchone()[0]
     if not available:
         raise HTTPException(503, "Collection unavailable.")
-    return {"ready": True, "order": order, "can_opt_in": allowed}
+    return {"ready": True, "order": order, "can_opt_in": allowed, "ui_version": ui, "ui_pilot": pilot}
+
+
+@app.post("/api/ui-response", status_code=204)
+def ui_response(data: Progress | Feedback, authorization: str = Header("")):
+    digest = personal_hash(authorization)
+    if not digest:
+        raise HTTPException(403, "Use your UI pilot invitation.")
+    if isinstance(data, Progress):
+        values = (data.completed, None, None, None)
+    else:
+        if data.rating is None and data.longest is None:
+            raise HTTPException(422, "Choose at least one answer.")
+        values = (None, data.outcome, data.rating, data.longest)
+    with connect() as db:
+        if not db.execute("SELECT public.pilot_ui_response(%s,%s,%s,%s,%s,%s)",
+                          (digest, data.permission, *values)).fetchone()[0]:
+            raise HTTPException(403, "Invalid or expired UI pilot invitation.")
 
 
 def reject(reason, detail):
@@ -273,7 +318,9 @@ def serve(session, snapshot, opted):
 
 @app.post("/api/session")
 def submit(data: Submission, invitation=Depends(invited)):
-    digest, order, allowed = invitation
+    digest, order, allowed, ui, pilot = invitation
+    if pilot != bool(data.ui_consent) or (data.progress_consent and not pilot):
+        raise HTTPException(422, "Check your UI pilot consent.")
     if data.consent == "timing-v2":
         if not data.study_agreed or (data.training_opt_in and not allowed):
             raise HTTPException(422, "Invalid study or training consent.")
@@ -293,6 +340,10 @@ def submit(data: Submission, invitation=Depends(invited)):
     with connect() as db:
         snapshot = db.execute("SELECT * FROM public.pilot_serving()").fetchone()
         report, shadow = serve(session, snapshot, data.training_opt_in)
+        report["ui_version"] = ui
+        if pilot:
+            report.update(ui_consent=data.ui_consent, progress_consent=data.progress_consent)
+            fingerprint = "ui:" + fingerprint
         cue, sd = report["effective_estimates_cue_pct_motor_ms"]["standard"]
         report["baseline_responses"] = len(taps)
         report["outside_training_range"] = not (55 <= cue <= 95 and 10 <= sd <= 60)
@@ -305,6 +356,8 @@ def submit(data: Submission, invitation=Depends(invited)):
                                       fingerprint, Jsonb(session), Jsonb(report), snapshot[0], shadow)).fetchone()
     if state == "conflict":
         raise HTTPException(409, "Receipt already used for a different submission.")
+    if state == "retry" and pilot and original.get("progress_consent") != data.progress_consent:
+        raise HTTPException(409, "Progress consent differs from the original submission.")
     if state in ("invalid_invite", "invalid_consent"):
         raise HTTPException(403, "Invitation or consent has changed.")
     return original if state == "retry" else report

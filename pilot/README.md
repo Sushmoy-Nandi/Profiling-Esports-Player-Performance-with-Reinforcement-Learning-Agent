@@ -6,7 +6,7 @@ This is a prototype for device checks and a future study. No participant study h
 
 The [public game](https://two-lane-timing-pilot.vercel.app/) is practice only. Use a desktop keyboard. Existing shared invitations still provide individual reports and appear in the private session list. They cannot contribute to model training or evaluation.
 
-1. Sign in to [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) and open **Create a private link**. For hardware checks use **Create test link**. These sessions never qualify for adaptation.
+1. Sign in to [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) and open **Create a private link**. For hardware checks use **Create device test link**. These sessions never qualify for adaptation.
 2. Confirm the applicable review has actually been completed before using **Create participant link**. Copy the full link, including the fragment. Send it privately to one eligible adult. Save the link securely if you need to resend it. The database keeps a digest and cannot recover the link.
 3. Reuse that link for repeat visits. Personal links expire 90 days after issuance. Each has a random participant ID, a fixed group and a server-assigned order. Within each group, the less frequently issued order is chosen, with A first on ties. This balances invitations. Actual completions may differ. Issuing two links to one person or sharing one link across people invalidates participant counts.
 4. New uploads require adult study consent under `timing-v2`. The separate model-use checkbox is optional and starts unchecked on personal links. Declining it still gives the player a report. Earlier `timing-v1` reports remain unchanged.
@@ -85,7 +85,7 @@ The trainer reads nine baseline features, outcomes and eligibility metadata from
 
 ### Release procedure
 
-1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql) and [monitor.sql](online/monitor.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
+1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql) and [engagement.sql](online/engagement.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
 2. Use the **pilot-release** artifact of the passing **Pilot CI** run for the intended main commit. CI runs the unit tests, leakage and parity checks, API tests and disposable PostgreSQL replay without production credentials. Extract the artifact into a clean directory linked to the existing Vercel project. Local builds lack the CI manifest and cannot commit weekly runs.
 3. Bootstrap V1 once, from the repository root with owner credentials in the local environment and the tested bundle under `build/online`. Check that its V1 hash matches the existing deployment. Run the following in Python.
 
@@ -131,6 +131,35 @@ python -m scripts.pilot_control resume --expect v1-100-timing
 
 Rollback disables the failed ID and pauses promotion. Resume clears the database pause only. Setting production `AUTO_PROMOTE=false` and redeploying the same verified bundle keeps scheduled runs in dry-run mode even after resume. Safety rollback and withdrawal remain active. No rollback controls are exposed to the browser.
 
+## Step 19 · Interface comparison
+
+Apply [engagement.sql](online/engagement.sql) as owner in one transaction after [monitor.sql](online/monitor.sql) before serving this build. Existing study invitations and shared links stay on Control. Local practice and device checks show Journey. The 25-note markers remain local only.
+
+1. Observe 5–8 consenting volunteers on individual device-test links. Ask when it felt repetitive, whether the remaining time was clear and whether the card was meaningful. Avoid coaching scores. Tally observations in aggregate. Device sessions are excluded from the randomized comparison and model data.
+2. Before recruiting a separate sample, confirm review, the updated participant notice and the analysis plan. Freeze the sample size, margins, observation period and handling of missing data. In **Create a private link**, confirm the UI review and choose **Create randomized UI pilot link**. Issue exactly one private link per person. Reuse it even after a restart. The server blocks new UI invitations during an open validation round. It balances invitations by UI and then block order within UI, breaking ties randomly.
+3. In **Interface A/B pilot**, compare Control with Journey (lobby, breaks and card). The server records `ui_version` separately from block order. Both arms use the existing test cohort with no training permission, validation membership or rollback pairs. Model forecasts still run on completed sessions. The same game loop, 6 practice notes and four 100-note blocks run in both arms.
+
+**Completion.** The optional `progress-v1` checkbox permits one highest milestone per link, starting after the display check. Four finished rounds count even if saving fails. A successful save with progress permission confirms a missing final milestone. Without permission, no progress is sent and the play is excluded from both sides of the rate. Network loss, voluntary participation, link sharing and repeats can bias this estimate. Do not infer dropout from issued links or missing saves. Stop discards unfinished trials. Optional `feedback-v1` responses keep the first answer per question separately for stopped and finished attempts. Reopening a link and deleting the study also deletes these records. Daily cleanup expires responses within the same 90-day retention policy.
+
+**Quality.** Each link contributes its first completed, validated upload, including plays without milestone permission. Baseline offsets use all recorded responses, including wrong lanes. Spread is the population SD within a player. Wrong keys and omissions use all 100 valid baseline notes. Invalid frames use all attempts including practice. Breaks average the four gaps between blocks after subtracting the 300 ms feedback interval. Retest, preview and window changes are observed hit rates minus baseline. Inspect order and frame time separately. Frame time is known only for saved plays.
+
+**Provisional decision rule.** [research.py](online/research.py) uses 200 participants per arm per measure as a planning floor, roughly ±10 percentage points of worst-case precision for a completion difference. Confirm power against expected completion and timing dispersion before recruitment. Require the lower 95% confidence limit on Journey’s completion improvement to reach +5 pp. Require the full 95% interval within ±5 ms for offset and spread, ±5 pp for baseline and three changes, ±3 pp for wrong lanes and omissions, ±2 pp for invalid frames and ±10 seconds for breaks. Completion uses a Newcombe interval from Wilson limits. Timing uses independent participant means with large-sample intervals from 30 per arm. These are individual intervals. Review missingness and subgroups at the planned endpoint. Keep Control for insufficient or inconclusive evidence. No automatic release.
+
+After `python scripts/build_pilot.py`, run `python pilot/online/test_api.py`, `python pilot/online/test_step14.py` (includes Step 19 inside a disposable PostgreSQL schema) and `python pilot/online/test_onboarding.py` (Playwright and Chrome with mocked uploads).
+
+## Step 20 · Study release and Night Rush
+
+The public homepage offers Journey practice. Participants should open their personal invitation first. Routine study invitations stay on Control pending human evidence. The Journey lobby, postcard breaks and private Rhythm Card are available on device links and the Journey arm of the UI pilot. A successful study save reveals a separate Arcade link. Stopping, losing focus or failing to save never unlocks that link from the study.
+
+[Night Rush](https://two-lane-timing-pilot.vercel.app/arcade) runs independently at `/arcade`. Use F/J or touch the two pads as bars reach the rings. Three waves of 24 beats accelerate from 100 to 120 to 150 BPM. Perfect hits within 65 ms earn 100 points, good hits within 140 ms earn 50. The streak multiplier rises every eight hits up to 4×. Sound, pause, resume and rematch are local. Losing focus pauses Arcade. The game keeps scores in memory, receives no study token from the link and blocks network connections. No Arcade data enters the study database, evaluation, model training or rollback.
+
+**Release checks**
+
+1. Run Pilot CI on the intended main commit. Chrome replays identical frames and keys through the staged Control and Journey pages in both block orders. It compares accepted trials, offsets, all nine timing features and predictions, including retry and omission cases. It also checks Arcade controls and outbound requests. Reproduce locally with Google Chrome, `python -m pip install playwright` and the commands in Step 19.
+2. Verify a device-test link on the intended physical keyboard and display before recruiting. Check F/J alignment, delayed-frame retries, focus loss, breaks, the final receipt and report. Keep the current study UI if the device or human comparison is inconclusive.
+3. Save the current Vercel deployment ID and its verified CI artifact before promoting a new one. Apply outstanding migrations and deploy the matching **pilot-release** artifact. Verify public practice, Arcade, the private dashboard and a device link. Do not issue randomized links until the review in Step 19 is complete.
+4. For UI rollback, promote the previous verified deployment in the Vercel project and recheck the study entry and dashboard. Retain the additive schema. The pre-Journey fallback is [Pilot CI 50602017050](https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent/actions/runs/50602017050) at commit `7badbb6`. Its legacy client cannot run randomized UI invitations. Model rollback changes the forecast coefficients independently.
+
 ## Private research dashboard
 
 Open [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) with the researcher password. Keep this password separate from invitations. Sign out when finished. The secure browser cookie expires after 30 minutes. The overview checks for completed sessions every minute while visible. It shows eligible participant counts by order and the exclusion reasons.
@@ -151,7 +180,7 @@ python scripts/build_pilot.py
 python pilot/online/test_api.py
 ```
 
-For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql) and [monitor.sql](online/monitor.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
+For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql) and [engagement.sql](online/engagement.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
 
 ## Run a device check
 

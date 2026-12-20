@@ -34,6 +34,15 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app, headers={"Authorization": "Bearer test-key"})
 
+    def test_arcade_is_local_only(self, connect):
+        response = self.client.get("/arcade")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("connect-src 'none'", response.text)
+        self.assertNotIn("/api/", response.text)
+        self.assertEqual(self.client.post("/arcade").status_code, 405)
+        self.assertEqual(self.client.post("/api/session", json={"mode": "arcade", "score": 500}).status_code, 422)
+        connect.assert_not_called()
+
     def test_valid(self, connect):
         connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("legacy", None)] * 2
         for order in ("A", "B"):
@@ -96,12 +105,12 @@ class ApiTests(unittest.TestCase):
 
     def test_personal_order_and_consent(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.return_value = ("B", True)
+        db.execute.return_value.fetchone.return_value = ("B", True, "control", False)
         self.client.headers["Authorization"] = "Bearer p2_" + "x"*32
         data = dict(example("A"), consent="timing-v2", study_agreed=True, training_opt_in=True)
         self.assertEqual(self.client.post("/api/session", json=data).status_code, 422)
         data["session"] = example("B")["session"]
-        db.execute.return_value.fetchone.return_value = ("B", False)
+        db.execute.return_value.fetchone.return_value = ("B", False, "control", False)
         self.assertEqual(self.client.post("/api/session", json=data).status_code, 422)
         db.execute.return_value.fetchone.return_value = None
         self.assertEqual(self.client.get("/api/ready").status_code, 403)
@@ -167,6 +176,7 @@ class ResearchTests(unittest.TestCase):
         return self.client.post("/research/login", json={"password": os.environ["RESEARCH_PASSWORD"]})
 
     def test_public_and_game_access(self, reader):
+        self.assertEqual(self.client.get("/research/ui-pilot").status_code, 401)
         self.assertIn("Researcher password", self.client.get("/research").text)
         self.assertEqual(self.client.post("/research/login", json={"password": "game-only"}).status_code, 401)
         for suffix in ("", "/" + str(uuid4())):
@@ -174,6 +184,37 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual(r.status_code, 401)
             self.assertEqual(r.headers["cache-control"], "no-store")
         reader.assert_not_called()
+
+    def test_ui_summary_counts_people_not_saves(self, reader):
+        self.login()
+        base = dict(ui_arm="control", stage=None, confirmed=False, hits=None, stopped_rating=None,
+                    stopped_round=None, finished_rating=None, finished_round=None, frame_ms=16)
+        rows = [base, dict(base, stage=2), dict(base, stage=4, finished_rating=5),
+                dict(base, stopped_rating=2), dict(base, hits=dict(standard=60, retest=63, preview=75, wide=71))]
+        db = reader.return_value.__enter__.return_value
+        db.execute.return_value.fetchall.return_value = rows
+        result = self.client.get("/research/ui-pilot?order=A").json()
+        self.assertEqual(result["counts"][0], [5, 2, 2, 2, 1, 1, 0])
+        self.assertEqual(result["metrics"][0]["means"], [50, None])
+        self.assertEqual(result["metrics"][-1]["means"], [11, None])
+        self.assertEqual([r["rating"] for r in result["feedback"][0]], [5, 2])
+        self.assertNotIn("hits", str(result))
+        fast = self.client.get("/research/ui-pilot?frame=fast").json()
+        self.assertEqual(fast["counts"], result["counts"])
+        self.assertEqual(fast["metrics"][-1]["n"], [0, 0])
+
+    def test_ui_decision_requires_effect_and_precision(self, reader):
+        def group(n, finished):
+            return [dict(completion=100*int(i < finished), bias=i%2) for i in range(n)]
+
+        arms = [group(200, 100), group(200, 140)]
+        self.assertTrue(research.compare(arms, "completion", "", 5)["passed"])
+        self.assertTrue(research.compare(arms, "bias", "", 5)["passed"])
+        self.assertFalse(research.compare(arms, "completion", "", 15)["passed"])
+        self.assertFalse(research.compare([group(10, 0), group(10, 10)], "completion", "", 5)["passed"])
+        for row in arms[1]:
+            row["bias"] += 6
+        self.assertFalse(research.compare(arms, "bias", "", 5)["passed"])
 
     def test_issue_requires_review_and_authenticated_dashboard(self, reader):
         data = {"review_confirmed": False, "device_check": False}
