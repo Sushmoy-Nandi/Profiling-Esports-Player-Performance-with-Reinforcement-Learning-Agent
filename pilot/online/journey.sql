@@ -1,7 +1,7 @@
 -- Owner migration after engagement.sql, in one transaction. Keep the A/B pilot independent.
 DO $$
 BEGIN
-    PERFORM pg_advisory_xact_lock(230513);
+    -- Round creation and submissions share this lock. Leave the scheduler's own lock free.
     PERFORM pg_advisory_xact_lock(230511);
     IF EXISTS (SELECT FROM public.pilot_validation WHERE decided_at IS NULL)
        OR EXISTS (SELECT FROM public.pilot_eligible WHERE report->>'ui_version' IS DISTINCT FROM 'journey') THEN
