@@ -34,6 +34,17 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app, headers={"Authorization": "Bearer test-key"})
 
+    def test_public_study_documents(self, connect):
+        for route in ("research-information", "consent", "privacy"):
+            response = self.client.get(f"/{route}?lang=bn")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('<article lang="bn"><h2>', response.text)
+            self.assertIn('<article lang="en"><h2>', response.text)
+            self.assertNotIn("@route@", response.text)
+            self.assertFalse(response.cookies)
+            self.assertEqual(self.client.post("/" + route).status_code, 405)
+        connect.assert_not_called()
+
     def test_arcade_is_local_only(self, connect):
         response = self.client.get("/arcade")
         self.assertEqual(response.status_code, 200)

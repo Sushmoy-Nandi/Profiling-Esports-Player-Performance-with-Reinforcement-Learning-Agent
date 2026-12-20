@@ -35,7 +35,8 @@ def verified_release():
         return False
     files = json.loads(manifest.read_text())
     return ({"main.py", "retrain.py", "scripts/validate_adaptation.py", "weights.npz", "rl.toml",
-             "index.html", "arcade.html", "research.html", "login.html"} <= files.keys()
+             "index.html", "arcade.html", "research.html", "login.html",
+             "research-information.html", "privacy.html", "consent.html"} <= files.keys()
             and all(hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == checksum
                     for name, checksum in files.items()))
 

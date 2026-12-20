@@ -2,12 +2,21 @@
 
 This is a prototype for device checks and a future study. No participant study has been run. Before collecting any participant data, follow the applicable institutional review and consent process, including a plan for storage, access and deletion. The public Streamlit app reads only synthetic results.
 
+## Step 23 · Ethics and bilingual consent
+
+Apply [ethics.sql](online/ethics.sql) after [common.sql](online/common.sql). Use the [protocol](../docs/ethics/research_protocol.md), [self-assessment](../docs/ethics/ethics_self_assessment.md) and a **private copy** of the [review record](../docs/ethics/review_record.md) to document the applicable decision.
+
+1. Review the [study guide](https://two-lane-timing-pilot.vercel.app/research-information), [consent form](https://two-lane-timing-pilot.vercel.app/consent) and [privacy notice](https://two-lane-timing-pilot.vercel.app/privacy) in English and বাংলা. The build reads the two language sections of each participant Markdown file. Keep each paragraph on one line and use level-three headings within each language.
+2. These public copies can be printed or saved as PDF. The actual choices appear on the invitation, with separate unchecked study and optional model permissions. Changing language clears selections. Completed plays from notice 1 record the selected language alongside timing-v2. Never infer a language for older records.
+3. In **Participant invitations → Ethics review checklist**, save only verified items. The server stores the four common-link checks and last update time. Saving incomplete checks pauses registration. Saving complete checks leaves a paused link paused. The checklist cannot provide external approval. Private invitation confirmations are separate.
+4. Participants can reopen the invitation to withdraw model permission or delete linked records. The [private request template](https://two-lane-timing-pilot.vercel.app/privacy?lang=bn#delete) only copies a message. The participant contacts the inviter privately. Follow the [data management plan](../docs/ethics/data_management_plan.md) for verification and lost access.
+
 ## Step 22 · Common Journey link
 
 Apply [common.sql](online/common.sql) as owner in one transaction after [journey.sql](online/journey.sql). The link starts paused. Reapplying the migration preserves its code, state and counts.
 
 1. Sign in to [Timing Lab](https://two-lane-timing-pilot.vercel.app/research) and find **Common Journey link**. Until recruitment opens, the page explains that registration is paused and offers local practice. Practice never counts toward training.
-2. When the applicable review covers common recruitment, cookie storage and optional model use, open **Manage registration**, set the total limit, confirm the review and select **Open registration**. Use **Copy link** to send the same complete URL to friends. The fragment is the common enrollment code. Keep it out of public repositories. Anyone with this link can join while it is open.
+2. After saving all Step 23 checks, when the applicable review covers common recruitment, cookie storage and optional model use, open **Manage registration**, set the total limit, confirm the review and select **Open registration**. Use **Copy link** to send the same complete URL to friends. The fragment is the common enrollment code. Keep it out of public repositories. Anyone with this link can join while it is open.
 3. Each adult should use their own desktop browser profile. Opening the page only checks availability. After study agreement and Start, the server verifies that a secure HttpOnly cookie works, creates a random participant ID and assigns a group and block order. The browser gets no individual invitation in its address bar. The registration and agreement persist even if the person stops. Unfinished gameplay is discarded. Training consent is separate and starts unchecked on each visit.
 4. Return in the same browser for repeat sessions, withdrawal or deletion. Registrations and cookies last up to 90 days. Shared browser profiles can merge people. Clearing cookies or changing browsers can create duplicates. Use a single recruitment method per person. Keep the receipt for deletion requests if browser access is lost.
 
@@ -96,7 +105,7 @@ The trainer reads nine baseline features, outcomes and eligibility metadata from
 
 ### Release procedure
 
-1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql) and [common.sql](online/common.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
+1. Create a separate PostgreSQL login `pilot_trainer` without owner privileges. Apply [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql), [common.sql](online/common.sql) and [ethics.sql](online/ethics.sql) as owner after the earlier migrations. Configure its pooled URL as the sensitive production variable `TRAINING_DATABASE_URL`. Keep `AUTO_PROMOTE` unset for the first deployment.
 2. Use the **pilot-release** artifact of the passing **Pilot CI** run for the intended main commit. CI runs the unit tests, leakage and parity checks, API tests and disposable PostgreSQL replay without production credentials. Extract the artifact into a clean directory linked to the existing Vercel project. Local builds lack the CI manifest and cannot commit weekly runs.
 3. Bootstrap V1 once, from the repository root with owner credentials in the local environment and the tested bundle under `build/online`. Check that its V1 hash matches the existing deployment. Run the following in Python.
 
@@ -199,7 +208,7 @@ python scripts/build_pilot.py
 python pilot/online/test_api.py
 ```
 
-For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql) and [common.sql](online/common.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
+For a fresh database, create separate logins named `pilot_writer`, `pilot_reader` and `pilot_trainer`. Apply [schema.sql](online/schema.sql), [reader.sql](online/reader.sql), [step11.sql](online/step11.sql), [step13.sql](online/step13.sql), [model_registry.sql](online/model_registry.sql), [monitor.sql](online/monitor.sql), [engagement.sql](online/engagement.sql), [journey.sql](online/journey.sql), [common.sql](online/common.sql) and [ethics.sql](online/ethics.sql) in order as the owner. For an existing installation apply the outstanding migrations in order, in a transaction. Run [test_step11.sql](online/test_step11.sql) only in an empty disposable test database with assertions enabled, inside a transaction ending in rollback. Configure production secrets in Vercel. Use the pooled writer `DATABASE_URL`, a random `PILOT_INVITE` for legacy shared links and a separate `CRON_SECRET`. Redeploy after changing secrets. Never share the owner connection string or put secrets in client code.
 
 ## Run a device check
 

@@ -232,6 +232,12 @@ def check(page):
     page.wait_for_selector("#agree:enabled")
     assert page.is_visible("#joinNotice") and page.is_hidden("#manage")
     assert page.is_disabled("#start") and not page.is_checked("#optIn")
+    page.check("#agree")
+    page.check("#optIn")
+    page.select_option("#consentLanguage", "bn")
+    assert "১৮ বছর" in page.inner_text("#notice")
+    assert page.is_disabled("#start") and not page.is_checked("#agree") and not page.is_checked("#optIn")
+    assert page.locator("#notice nav a").nth(1).get_attribute("href") == "/consent?lang=bn"
     assert flags == [False, False]
     page.check("#agree")
     page.check("#optIn")
@@ -246,6 +252,7 @@ def check(page):
     page.click("#retry")
     page.wait_for_selector("#profile")
     assert uploads[-2] == uploads[-1] and uploads[-1]["training_opt_in"]
+    assert uploads[-1]["notice_language"] == "bn"
     assert "join-code" not in str(uploads[-1]) and not milestones
     page.reload()
     page.wait_for_selector("#agree:enabled")
@@ -357,9 +364,28 @@ def check_arcade(page):
     assert requests == ["https://pilot.invalid/arcade"] and not errors, (requests, errors)
 
 
+def check_documents(page):
+    page.set_default_timeout(5000)
+    page.route("**/*", lambda r: r.fulfill(path="build/online/" + r.request.url.split("/")[-1].split("?")[0]
+                                            + ".html", content_type="text/html; charset=utf-8"))
+    page.goto("https://pilot.invalid/consent?lang=bn")
+    assert page.inner_text("h1") == "সম্মতিপত্র"
+    assert page.is_hidden("article[lang=en]") and page.is_visible("article[lang=bn]")
+    page.click("footer a")
+    page.wait_for_selector("#delete")
+    assert page.url.endswith("/privacy?lang=bn#delete")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    page.click("#en")
+    assert "privately" in page.inner_text("#delete")
+    assert page.is_hidden("article[lang=bn]")
+    page.click("nav a:first-child")
+    assert page.inner_text("h1") == "Study information"
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", headless=True)
+        check_documents(browser.new_page(viewport={"width": 320, "height": 700}))
         check(browser.new_page())
         check_arcade(browser.new_page(has_touch=True, viewport={"width": 320, "height": 700}))
         browser.close()

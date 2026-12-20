@@ -36,9 +36,11 @@ def exercise_journey(db, group, common=False):
         assert client.post("/api/session", json=dict(data, ui_consent="ui-v1")).status_code == 422
         assert client.post("/api/session", json=data).status_code == 200
         # A later, distinct play is the first one with training permission.
-        data.update(receipt=str(uuid4()), training_opt_in=True)
+        data.update(receipt=str(uuid4()), training_opt_in=True, notice_language="bn")
         data["session"]["trials"][6]["key_ms"] += 1
         report = client.post("/api/session", json=data).json()
+        assert report["notice_version"] == 1 and report["notice_language"] == "bn"
+        assert client.post("/api/session", json=dict(data, notice_language="en")).status_code == 409
         assert report["ui_version"] == "journey" and "ui_consent" not in report
         assert client.post("/api/session", json=data).json() == report
         db.execute("RESET ROLE")

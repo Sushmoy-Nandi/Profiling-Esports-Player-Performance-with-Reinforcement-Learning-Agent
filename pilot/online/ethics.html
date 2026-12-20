@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en" data-page="@route@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timing Lab · Study guide</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:0 22px 64px;max-width:800px;background:linear-gradient(155deg,#261d4d,transparent 540px),#111028;color:#faf8ff;font:17px/1.65 system-ui,sans-serif}
+header,nav,.languages{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between;padding:26px 0 40px}
+strong{font-size:19px;letter-spacing:.03em}
+strong:before{content:"";display:inline-block;width:7px;height:19px;border-radius:5px;background:#ffd575;box-shadow:10px -5px #7decd9;transform:skew(-14deg);margin:0 20px 0 3px;vertical-align:middle}
+a{color:#9cf3e0;text-underline-offset:5px}
+nav{gap:8px 22px;border-bottom:1px solid #464065;padding-bottom:17px;font-size:15px}
+nav a[aria-current]{color:#ffda84;text-decoration-thickness:3px}
+button{border:1px solid #63598c;background:#28234a;border-radius:10px;color:inherit;font:inherit;font-size:15px;padding:8px 15px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:#211934;background:#ffda84}
+:focus-visible{outline:3px solid #7decd9;outline-offset:4px}
+h1{font-size:clamp(31px,6vw,46px);line-height:1.25;margin:12px 0 22px}
+h2{font-size:21px;line-height:1.45;margin:32px 0 8px}
+p{margin:0 0 12px;color:#d4d2e9}
+small{display:block;margin:38px 0 0;color:#92eadb;letter-spacing:.06em}
+:lang(bn) p{font-size:19px;line-height:1.85}
+aside{margin-top:30px;padding:0 20px 20px;background:#231f43;border:1px solid #454069;border-radius:17px}
+#request{padding:14px;border-left:3px solid #ffda84;background:#16132e;color:white}
+footer{margin-top:36px;border-top:1px solid #464065;padding-top:22px;display:flex;flex-wrap:wrap;align-items:center;gap:22px}
+html:not([data-page=privacy]) aside,html[data-page=privacy] footer a,html[lang=en] [lang=bn],html[lang=bn] [lang=en]{display:none}
+@media print{*{background:white!important;color:black!important}header,nav,footer,button,#copied{display:none}h2{break-after:avoid}aside{break-inside:avoid}body,:lang(bn) p{font-size:11pt}}
+</style>
+</head>
+<body>
+<header><strong>Timing Lab</strong><div class="languages"><button id="en">English</button><button id="bn">বাংলা</button></div></header>
+<nav>
+<a href="/research-information"><span lang="en">Study information</span><span lang="bn">গবেষণার তথ্য</span></a>
+<a href="/consent"><span lang="en">Consent form</span><span lang="bn">সম্মতিপত্র</span></a>
+<a href="/privacy"><span lang="en">Privacy &amp; deletion</span><span lang="bn">গোপনীয়তা ও তথ্য মুছে ফেলা</span></a>
+</nav>
+<main>
+<small>timing-v2 &nbsp; / &nbsp; <span lang="en">Notice 1</span><span lang="bn">বিজ্ঞপ্তি ১</span></small>
+<h1></h1>
+<article lang="en">@en@</article>
+<article lang="bn">@bn@</article>
+<aside id="delete">
+<h2 lang="en">Request deletion privately</h2><h2 lang="bn">ব্যক্তিগতভাবে তথ্য মুছে ফেলার অনুরোধ</h2>
+<p lang="en">Copy this message and send it privately to your inviter. Add your receipt there if available. Copying sends nothing and does not delete records.</p>
+<p lang="bn">এই বার্তাটি কপি করে যিনি আমন্ত্রণ জানিয়েছেন, তাঁকে ব্যক্তিগতভাবে পাঠান। রসিদ থাকলে সেই বার্তায় যোগ করুন। কপি করলে কোনো বার্তা পাঠানো হয় না বা তথ্য মুছে যায় না।</p>
+<p id="request"><span lang="en">Please ask Sushmoy Nandi to delete my Timing Lab registration, linked sessions and optional responses. Please confirm when complete.</span><span lang="bn">অনুগ্রহ করে Sushmoy Nandi-কে আমার Timing Lab নিবন্ধন, সংশ্লিষ্ট সব সেশন ও ঐচ্ছিক উত্তর মুছে ফেলতে বলুন। মুছে ফেলা হলে আমাকে জানাবেন।</span></p>
+<button id="copy"><span lang="en">Copy request</span><span lang="bn">অনুরোধ কপি করুন</span></button> <span role="status" id="copied"></span>
+</aside>
+</main>
+<footer><button onclick="window.print()"><span lang="en">Print or save PDF</span><span lang="bn">প্রিন্ট বা PDF সেভ করুন</span></button>
+<a href="/privacy#delete"><span lang="en">Request deletion</span><span lang="bn">তথ্য মুছে ফেলার অনুরোধ</span></a></footer>
+<script>
+const page=document.documentElement;
+const active=document.querySelector('nav a[href="/@route@"]');
+active.setAttribute("aria-current","page");
+function show(lang){
+  page.lang=lang;
+  const query=lang==="bn"?"?lang=bn":"";
+  for(const a of document.links)a.search=query;
+  for(const button of document.querySelectorAll("header button"))button.setAttribute("aria-pressed",String(button.id===lang));
+  document.querySelector("h1").textContent=active.innerText;
+  document.title=active.innerText+" · Timing Lab";
+  document.getElementById("copied").textContent="";
+  history.replaceState(null,"",location.pathname+query+location.hash);
+}
+for(const button of document.querySelectorAll("header button"))button.onclick=()=>show(button.id);
+show(new URLSearchParams(location.search).get("lang")==="bn"?"bn":"en");
+document.getElementById("copy").onclick=async()=>{
+  const status=document.getElementById("copied"),bn=page.lang==="bn";
+  try{
+    await navigator.clipboard.writeText(document.getElementById("request").innerText);
+    status.textContent=bn?"কপি হয়েছে":"Copied";
+  }catch{status.textContent=bn?"বার্তাটি নির্বাচন করে কপি করুন।":"Select the message and copy it manually."}
+};
+</script>
+</body>
+</html>

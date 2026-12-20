@@ -23,6 +23,26 @@ def register(admin):
     payload = dict(code=status["path"].split("=")[1], study_agreed=True, consent="timing-v2")
     assert other.post("/api/join", json=payload).json() == {"state": "paused"}
     assert not other.cookies
+    review_headers = {"X-Pilot-Action": "enrollment"}
+    assert status["checks"] == {} and status["checks_updated_at"] is None
+    partial = dict(protocol=True, consent=True, storage=True, decision=False)
+
+    def save(checks):
+        response = admin.post("/research/enrollment", headers=review_headers,
+                              json=dict(action="save_review", checks=checks))
+        assert response.status_code == 200 and not response.json()["enabled"]
+        assert response.json()["checks_updated_at"] and manage("status")["checks"] == checks
+
+    save(partial)
+    assert admin.post("/research/enrollment", headers=review_headers,
+                      json=dict(action="open", review_confirmed=True)).status_code == 422
+    assert admin.post("/research/enrollment", headers=review_headers,
+                      json=dict(action="save_review", checks=dict(partial, decision="yes"))).status_code == 422
+    save(dict(partial, decision=True))
+    manage("open")
+    save(partial)
+    assert other.post("/api/join", json=payload).json() == {"state": "paused"}
+    save(dict(partial, decision=True))
     manage("open")
     assert other.post("/api/join", json=dict(payload, code="wrong")).json() == {"state": "invalid"}
     assert other.post("/api/join", json=dict(payload, study_agreed=False)).json() == {"state": "open"}

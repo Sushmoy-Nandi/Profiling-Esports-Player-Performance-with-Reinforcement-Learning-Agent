@@ -68,6 +68,7 @@ class Submission(Record):
     consent: Literal["timing-v1", "timing-v2"]
     study_agreed: bool = False
     training_opt_in: bool = False
+    notice_language: Literal["en", "bn"] | None = None
     ui_consent: Literal["ui-v1"] | None = None
     progress_consent: Literal["progress-v1"] | None = None
     session: Session
@@ -79,8 +80,16 @@ class Invitation(Record):
     ui_pilot: bool = False
 
 
+class ReviewChecks(Record):
+    protocol: bool
+    consent: bool
+    storage: bool
+    decision: bool
+
+
 class Enrollment(Record):
-    action: Literal["status", "open", "pause", "rotate"]
+    action: Literal["status", "open", "pause", "rotate", "save_review"]
+    checks: ReviewChecks | None = None
     review_confirmed: bool = False
     capacity: int = Field(default=150, ge=1, le=10000)
 
@@ -173,6 +182,14 @@ def game():
     return (root / "index.html").read_text(encoding="utf-8")
 
 
+@app.get("/research-information", response_class=HTMLResponse)
+@app.get("/consent", response_class=HTMLResponse)
+@app.get("/privacy", response_class=HTMLResponse)
+def study_document(request: Request):
+    route = request.scope["route"].path.lstrip("/")
+    return (root / f"{route}.html").read_text(encoding="utf-8")
+
+
 @app.get("/arcade", response_class=HTMLResponse)
 def arcade():
     return (root / "arcade.html").read_text(encoding="utf-8")
@@ -184,12 +201,18 @@ def enrollment(data: Enrollment, request: Request):
         raise HTTPException(403, "Use the research dashboard.")
     if data.action == "open" and not data.review_confirmed:
         raise HTTPException(422, "Confirm the study and model consent review first.")
+    if (data.action == "save_review") != (data.checks is not None):
+        raise HTTPException(422, "Save the checklist separately.")
     with connect() as db:
+        draft = Jsonb(data.checks.model_dump()) if data.checks else None
+        checks, updated = db.execute("SELECT * FROM public.pilot_ethics(%s)", (draft,)).fetchone()
+        if data.action == "open" and checks != dict.fromkeys(ReviewChecks.model_fields, True):
+            raise HTTPException(422, "Complete and save the common link review first.")
         code, enabled, capacity, count, reviewed = db.execute(
             "SELECT * FROM public.pilot_manage_join(%s,%s,%s)",
-            (data.action, data.review_confirmed, data.capacity)).fetchone()
+            ("status" if data.checks else data.action, data.review_confirmed, data.capacity)).fetchone()
     return dict(path=f"/join#code={code}", enabled=enabled, capacity=capacity,
-                registrations=count, reviewed_at=reviewed)
+                registrations=count, reviewed_at=reviewed, checks=checks, checks_updated_at=updated)
 
 
 @app.post("/api/join")
@@ -380,7 +403,7 @@ def submit(data: Submission, invitation=Depends(invited)):
     if data.consent == "timing-v2":
         if not data.study_agreed or (data.training_opt_in and (not allowed or pilot or ui != "journey")):
             raise HTTPException(422, "Invalid study or training consent.")
-    elif digest or data.training_opt_in:
+    elif digest or data.training_opt_in or data.notice_language:
         raise HTTPException(422, "Use the current study consent.")
     if order and data.session.order != order:
         reject("wrong_order", "Use your assigned block order.")
@@ -397,6 +420,8 @@ def submit(data: Submission, invitation=Depends(invited)):
         snapshot = db.execute("SELECT * FROM public.pilot_serving()").fetchone()
         report, shadow = serve(session, snapshot, data.training_opt_in)
         report["ui_version"] = ui
+        if data.notice_language and data.consent == "timing-v2":
+            report.update(notice_version=1, notice_language=data.notice_language)
         if pilot:
             report.update(ui_consent=data.ui_consent, progress_consent=data.progress_consent)
             fingerprint = "ui:" + fingerprint
@@ -412,6 +437,8 @@ def submit(data: Submission, invitation=Depends(invited)):
                                       fingerprint, Jsonb(session), Jsonb(report), snapshot[0], shadow)).fetchone()
     if state == "conflict":
         raise HTTPException(409, "Receipt already used for a different submission.")
+    if state == "retry" and original.get("notice_language") != data.notice_language:
+        raise HTTPException(409, "Notice language differs from the original submission.")
     if state == "retry" and pilot and original.get("progress_consent") != data.progress_consent:
         raise HTTPException(409, "Progress consent differs from the original submission.")
     if state in ("invalid_invite", "invalid_consent"):

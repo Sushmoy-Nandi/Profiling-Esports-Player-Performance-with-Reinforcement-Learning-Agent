@@ -78,6 +78,17 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <p id="counts"></p>
 <p id="pending" class="hint" hidden></p>
 <section id="enrollment">
+<details id="ethics">
+<summary>Ethics review checklist · Common link · <span id="reviewCount">Loading…</span></summary>
+<p>Owner self-assessment for notice 1. This does not grant ethics approval. Keep evidence and reviewer details in a private review record.</p>
+<p><a href="/research-information" target="_blank" rel="noreferrer">Study information</a> · <a href="/consent" target="_blank" rel="noreferrer">Consent</a> · <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a> · <a href="https://github.com/Sushmoy-Nandi/Profiling-Esports-Player-Performance-with-Reinforcement-Learning-Agent/tree/main/docs/ethics" target="_blank" rel="noreferrer">Protocol and review template</a></p>
+<p><label><input type="checkbox" name="protocol" autocomplete="off"> I checked the protocol, risks and voluntary recruitment of adults.</label></p>
+<p><label><input type="checkbox" name="consent" autocomplete="off"> I verified both languages, separate optional model use and the invitation contact route.</label></p>
+<p><label><input type="checkbox" name="storage" autocomplete="off"> I checked cookies, providers, access, retention, withdrawal and deletion.</label></p>
+<p><label><input type="checkbox" name="decision" autocomplete="off"> I recorded the applicable review decision and resolved all required actions.</label></p>
+<p>Saving an incomplete checklist pauses new registrations. Saving never opens registration.</p>
+<button id="saveReview" disabled>Save checklist</button> <span id="checkStatus" role="status"></span>
+</details>
 <div class="row"><h3>Common Journey link</h3><span class="badge" id="joinStatus">Checking…</span></div>
 <p>Send this URL to multiple people. After consent, each browser profile gets a separate 90-day registration. Ask returning players to use the same browser. Anyone with the link can join while open.</p>
 <div class="tools"><input id="commonUrl" readonly aria-label="Common Journey URL"><button id="copyCommon" disabled>Copy link</button></div>
@@ -160,29 +171,51 @@ const pp=x=>fmt(x," pp"), pct=x=>fmt(x,"%",1), ms=x=>fmt(x," ms",1);
 const mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
 const date=s=>new Date(s.created_at).toLocaleString();
 let sessions=[],current,expiry,loading=false;
-let enrollmentBusy=false;
+const reviewBoxes=[...document.querySelectorAll("#ethics input")];
+let enrollmentBusy=false,reviewDirty=false,reviewSaved=false;
+for(const box of reviewBoxes)box.onchange=()=>{
+  reviewDirty=true;
+  $("joinReview").checked=false;
+  $("checkStatus").textContent="Unsaved changes";
+  checkJoinReview();
+};
+$("saveReview").onclick=()=>enrollment("save_review");
 $("joinReview").checked=false;
 function checkJoinReview(){
-  $("openJoin").disabled=enrollmentBusy||!$("commonUrl").value||!$("joinReview").checked||!$("capacity").validity.valid;
+  const count=reviewBoxes.filter(box=>box.checked).length;
+  $("reviewCount").textContent=count+" / "+reviewBoxes.length+(reviewDirty?" · unsaved":"");
+  $("saveReview").disabled=enrollmentBusy||!reviewDirty||!$("commonUrl").value;
+  $("joinReview").disabled=!reviewSaved||reviewDirty;
+  $("openJoin").disabled=enrollmentBusy||!$("commonUrl").value||$("joinReview").disabled||!$("joinReview").checked||!$("capacity").validity.valid;
 }
 async function enrollment(action="status"){
   if(enrollmentBusy)return;
   if(action==="rotate"&&!confirm("Replace the current link? New players will need the replacement URL."))return;
   enrollmentBusy=true;
+  $("saveReview").disabled=true;
+  for(const box of reviewBoxes)box.disabled=true;
   for(const id of ["openJoin","pauseJoin","rotateJoin","copyCommon"])$(id).disabled=true;
   if(action!=="status")$("joinResult").textContent="Saving…";
   try{
     const r=await fetch("/research/enrollment",{method:"POST",headers:{"Content-Type":"application/json","X-Pilot-Action":"enrollment"},
       body:JSON.stringify({action,review_confirmed:action==="open"&&$("joinReview").checked,
+        checks:action==="save_review"?Object.fromEntries(reviewBoxes.map(box=>[box.name,box.checked])):undefined,
         capacity:action==="open"?Number($("capacity").value):undefined}),signal:AbortSignal.timeout(20000)});
     if(r.status===401){location.reload();return}
     if(!r.ok)throw Error();
     const data=await r.json();
     $("commonUrl").value=location.origin+data.path;
+    if(!reviewDirty||action==="save_review"){
+      reviewDirty=false;
+      for(const box of reviewBoxes)box.checked=data.checks[box.name]===true;
+      reviewSaved=reviewBoxes.every(box=>box.checked);
+      if(!reviewSaved)$("joinReview").checked=false;
+      $("checkStatus").textContent=data.checks_updated_at?"Saved "+new Date(data.checks_updated_at).toLocaleString():"No checks saved";
+    }
     $("joinStatus").textContent=!data.enabled?"Paused":data.registrations>=data.capacity?"Full":"Open";
     $("joinCount").textContent=data.registrations+" / "+data.capacity+" registrations · "+
       (data.reviewed_at?"Review confirmed "+new Date(data.reviewed_at).toLocaleString():"Review confirmation pending");
-    if(!$("joinControls").open||action!=="status")$("capacity").value=data.capacity;
+    if(!$("joinControls").open||action==="open")$("capacity").value=data.capacity;
     $("openJoin").textContent=data.enabled?"Update limit":"Open registration";
     $("pauseJoin").disabled=!data.enabled;
     $("rotateJoin").disabled=$("copyCommon").disabled=false;
@@ -194,7 +227,11 @@ async function enrollment(action="status"){
     $("joinStatus").textContent="Unavailable";
     $("commonUrl").value="";
     $("joinResult").textContent="Could not confirm registration settings. Refresh before sharing.";
-  }finally{enrollmentBusy=false;checkJoinReview()}
+  }finally{
+    enrollmentBusy=false;
+    for(const box of reviewBoxes)box.disabled=false;
+    checkJoinReview();
+  }
 }
 $("joinReview").onchange=$("capacity").oninput=checkJoinReview;
 $("openJoin").onclick=()=>enrollment("open");
@@ -286,6 +323,7 @@ function outcome(r,k){
 function flat(s){
   const r=s.report, g=r.gains_pp, e=r.effective_estimates_cue_pct_motor_ms;
   return {receipt:s.receipt,created_at:s.created_at,order:r.order,consent:s.consent,
+    notice_version:r.notice_version,notice_language:r.notice_language,
     ui_version:r.ui_version,ui_consent:r.ui_consent,progress_consent:r.progress_consent,
     participant_id:s.participant_id,group:s.study_group,training_opt_in:s.training_opt_in,eligibility:s.eligibility,
     unusual_timing:r.unusual_timing,unreliable_frames:r.unreliable_frames,served_model_id:r.served_model_id,
@@ -415,6 +453,7 @@ function show(s){
   const d=flat(s),r=s.report;
   $("name").textContent="Session "+s.receipt.slice(0,8);
   $("receipt").textContent=s.receipt+" · "+date(s)+" · Order "+d.order+" · Consent "+s.consent;
+  if(d.notice_version)$("receipt").textContent+=" · Notice "+d.notice_version+" ("+d.notice_language+")";
   $("receipt").textContent+=" · "+d.eligibility.replaceAll("_"," ")+" · "+(d.group||"unassigned")+" · "+(d.served_model_id||"legacy")+
     (d.fallback_reason?" · Fallback "+d.fallback_reason.replaceAll("_"," "):"")+(d.unusual_timing?" · Unusual timing":"")+(d.unreliable_frames?" · Unreliable frames":"");
   $("flag").hidden=!d.outside_range;

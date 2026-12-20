@@ -1,5 +1,6 @@
 """Stage the game, gated dashboard and frozen 100-note estimator for Vercel."""
 import csv
+from html import escape
 import json
 from pathlib import Path
 from shutil import copyfile
@@ -28,6 +29,22 @@ for path in ("pilot/online/main.py", "pilot/online/retrain.py", "pilot/online/re
              "pilot/online/research.py", "pilot/online/research.html", "pilot/online/login.html",
              "configs/rl.toml", "pilot/index.html", "pilot/arcade.html"):
     copyfile(path, out / Path(path).name)
+
+# The public pages and the review copies use the same bilingual text.
+template = Path("pilot/online/ethics.html").read_text(encoding="utf-8")
+for route, document in (("research-information", "participant_information"),
+                        ("consent", "informed_consent"), ("privacy", "privacy_notice")):
+    source = Path("docs/ethics", document + ".md").read_text(encoding="utf-8")
+    _, english, bangla = source.split("\n## ")
+    page = template.replace("@route@", route)
+    for lang, section in (("en", english), ("bn", bangla)):
+        paragraphs = []
+        for line in section.splitlines()[1:]:
+            if line.strip():
+                tag = "h2" if line.startswith("### ") else "p"
+                paragraphs.append(f"<{tag}>{escape(line.removeprefix('### '))}</{tag}>")
+        page = page.replace(f"@{lang}@", "\n".join(paragraphs))
+    (out / (route + ".html")).write_text(page, encoding="utf-8")
 
 with open("artifacts/metrics/rl_transfer.csv", encoding="utf-8") as file:
     runs = [r for r in csv.DictReader(file) if r["player"] == "q" and r["method"] == "timing"]

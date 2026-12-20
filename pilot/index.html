@@ -9,6 +9,13 @@ body{margin:0;background:#eef4f6;color:#173248;font:16px/1.5 system-ui}
 body{background:linear-gradient(135deg,#e4f3ef,#eef4f6 55%,#fff1e9);min-height:100vh;margin:0;padding:1px 12px;box-sizing:border-box}
 main{box-shadow:0 10px 50px #113b5210;border:1px solid #cfdfdf}
 #notice{border-radius:12px;background:#eef7f6;padding:14px 18px;margin:16px 0}
+.noticeTop,.studyLinks{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;justify-content:space-between}
+.studyLinks{justify-content:center;font-size:15px;margin:12px 0}
+#notice .studyLinks{justify-content:flex-start}
+.studyLinks a{color:#065854;text-underline-offset:4px}
+.lobby .studyLinks a{color:#91ecdd}
+#consentLanguage{padding:6px 10px;border-radius:8px;background:white;color:#211933;font:inherit}
+#notice:lang(bn),#notice:lang(bn) p{font-size:17px;line-height:1.8}
 #notice p{margin:6px 0 12px}#notice label{display:block;font-weight:600}
 #optional{margin-top:14px;padding:14px;background:white;border:1px solid #bcd9d5;border-radius:10px}
 #optional p,details{font-size:14px}summary{cursor:pointer}details{margin-top:14px}
@@ -291,7 +298,7 @@ body.rest main{max-width:838px;text-align:center}
           <span><svg viewBox="0 0 20 20"><path d="M6 14V5l11-3v10M6 8l11-3"/><ellipse cx="4" cy="15" rx="2.5" ry="2"/><ellipse cx="14.5" cy="13" rx="2.5" ry="2"/></svg>406 notes</span>
           <span><svg viewBox="0 0 20 20"><path d="M3 18V3m0 1c5-4 9 3 14-1v9c-5 4-9-3-14 1"/></svg>4 rounds</span>
         </div>
-        <div id="heroActions"><button id="reviewStudy" hidden>Review study details</button></div>
+        <div id="heroActions"><button id="reviewStudy" hidden>Review study details · বাংলা</button></div>
       </div>
     </div>
     <div class="map">
@@ -327,52 +334,51 @@ body.rest main{max-width:838px;text-align:center}
     </section>
   </div>
   <p class="tips">Start with 6 practice notes. Rest between rounds. Pressing Stop or switching tabs or windows during play discards your gameplay.</p>
+  <nav class="studyLinks" id="lobbyDocs" hidden aria-label="Participant information">
+    <a href="/research-information" target="_blank" rel="noopener noreferrer">Study information</a>
+    <a href="/consent" target="_blank" rel="noopener noreferrer">Consent form</a>
+    <a href="/consent?lang=bn" target="_blank" rel="noopener noreferrer" lang="bn">বাংলা সম্মতিপত্র</a>
+    <a href="/privacy#delete" target="_blank" rel="noopener noreferrer">Privacy &amp; deletion</a>
+  </nav>
 </div>
   <small id="mode">LOCAL PILOT · KEYBOARD REQUIRED</small>
   <h1>Two-lane timing</h1>
   <p id="instructions">Watch the gray dot. When it moves into a lane, press <b>F</b> for left or <b>J</b> for right
      as it crosses the dark line. Use the first press only.</p>
   <section id="notice" tabindex="-1" hidden>
-    <b>Voluntary timing study · 10–15 minutes</b>
-    <p>Play 6 practice notes and four blocks of 100 on a computer. Take breaks between blocks.
-    Stop at any time before finishing to discard your gameplay.</p>
-    <p>Finishing automatically sends your lane cues, F/J responses, timing, frame quality and block order
-    to Sushmoy Nandi’s pilot via Vercel. A trained model estimates your timing profile.
-    The study owner stores the session, consent choices, random receipt and results in Neon for 90 days
-    to compare predicted and actual scores. Only the study team has research access.
-    We ask for no name or email. Hosting services may log connection data.</p>
-    <p>For questions or early deletion, contact the person who invited you and provide your receipt.
-    These estimates are experimental and may reflect your device.</p>
-    <p id="joinNotice" hidden>When you agree and start, this browser uses a private cookie for up to 90 days.
-    We keep a random participant ID, your study agreement and assigned order even if you stop.
-    Unfinished gameplay is discarded. Use your own browser profile each time. Clearing cookies or switching
-    devices can create a second registration. If you already have a private invitation, use that instead.</p>
+    <div class="noticeTop">
+      <b data-bn="স্বেচ্ছামূলক টাইমিং গবেষণা · ১০–১৫ মিনিট">Voluntary timing study · 10–15 minutes</b>
+      <select id="consentLanguage" autocomplete="off" aria-label="Consent language / সম্মতিপত্রের ভাষা"><option value="en">English</option><option value="bn">বাংলা</option></select>
+    </div>
+    <nav class="studyLinks" aria-label="Study documents">
+      <a target="_blank" rel="noopener noreferrer" href="/research-information" data-bn="গবেষণার তথ্য">Study information</a>
+      <a target="_blank" rel="noopener noreferrer" href="/consent" data-bn="সম্মতিপত্র · সংস্করণ ১">Consent form · Notice 1</a>
+      <a target="_blank" rel="noopener noreferrer" href="/privacy" data-bn="গোপনীয়তা ও তথ্য মুছে ফেলা">Privacy &amp; deletion</a>
+    </nav>
+    <p data-bn="কম্পিউটারে F ও J দিয়ে ৬টি অনুশীলন নোট ও ১০০টি করে ৪ রাউন্ড খেলুন। বিরতি নিতে পারেন। চোখ বা হাতে অস্বস্তি হলে থামুন। শেষ করার আগে Stop চাপলে অসম্পূর্ণ খেলার তথ্য মুছে যাবে।">Play 6 practice notes and four rounds of 100 with F and J on a computer. Rest between rounds. Stop if your hands or eyes feel tired. Stopping before finishing discards your gameplay.</p>
+    <p data-bn="খেলা শেষ হলে লেনের সংকেত, F বা J চাপার তথ্য, সময়, ফ্রেমের মান ও রাউন্ডের ক্রম Vercel দিয়ে Sushmoy Nandi-এর স্বাধীন গবেষণায় স্বয়ংক্রিয়ভাবে পাঠানো হয়। খেলার সেটিং বদলালে স্কোর কতটা বদলায় তা মডেলের পূর্বাভাসের সঙ্গে তুলনা করি। এই পরীক্ষামূলক ফল আপনার যন্ত্রের ওপরও নির্ভর করে।">Finishing automatically sends lane cues, F/J responses, timing, frame quality and round order via Vercel to Sushmoy Nandi’s independent pilot. We compare how your score changes across settings with model predictions. These experimental estimates may reflect your device.</p>
+    <p data-bn="সেশন, সম্মতির সিদ্ধান্ত, এলোমেলো রসিদ ও ফলাফল Neon-এ ৯০ দিন রাখা হয়। শুধু গবেষক দল গবেষণার তথ্য দেখতে পারেন। নাম বা ইমেইল চাই না। হোস্টিং সেবা সংযোগের লগ রাখতে পারে। প্রশ্ন বা তথ্য মুছে ফেলার জন্য যিনি আমন্ত্রণ জানিয়েছেন, তাঁকে ব্যক্তিগতভাবে যোগাযোগ করুন। রসিদ থাকলে দিন।">We keep the session, consent choices, random receipt and results in Neon for 90 days. Only the study team has research access. We ask for no name or email. Hosting services may log connection data. For questions or deletion, contact your inviter privately with your receipt if available.</p>
+    <p id="joinNotice" hidden data-bn="সম্মতি দিয়ে Start চাপলে এই ব্রাউজারে সর্বোচ্চ ৯০ দিনের জন্য একটি গোপন কুকি থাকে। খেলা থামালেও এলোমেলো আইডি, সম্মতি ও রাউন্ডের ক্রম থাকে। প্রতিবার নিজের একই ব্রাউজার প্রোফাইল ব্যবহার করুন। কুকি মুছলে বা যন্ত্র বদলালে আবার নিবন্ধন হতে পারে। ব্যক্তিগত আমন্ত্রণ থাকলে সেটিই ব্যবহার করুন।">When you agree and start, this browser uses a private cookie for up to 90 days. We keep a random participant ID, your agreement and assigned order even if you stop. Use your own browser profile each time. Clearing cookies or switching devices can create a second registration. If you already have a private invitation, use that instead.</p>
     <div id="uiNotice" hidden>
-      <b>Interface comparison · UI v1</b>
-      <p>This private link randomly assigns one of two interfaces and keeps it on repeat visits.
-      We compare completion and timing across designs. No model training or evaluation.
-      Stop or focus loss discards all unfinished gameplay. Reopen this link to delete all records.</p>
-      <label><input id="progressAgree" type="checkbox" autocomplete="off"> Optional · I agree to share practice start and how many rounds I finish, even if I stop.</label>
-      <p>Only the furthest milestone is kept per link, for up to 90 days. No unfinished notes or keys are sent.
-      You can play and get results without sharing milestones.</p>
+      <b data-bn="ইন্টারফেস তুলনা · UI v1">Interface comparison · UI v1</b>
+      <p data-bn="এই ব্যক্তিগত লিংকে দৈবভাবে দুটি ডিজাইনের একটি পাবেন। পরের বারও সেটি থাকবে। খেলা শেষ করার হার ও সময় তুলনা করি। মডেল প্রশিক্ষণ বা যাচাই হয় না। থামলে বা অন্য ট্যাবে গেলে অসম্পূর্ণ খেলার তথ্য মুছে যায়। সব তথ্য মুছতে এই লিংক আবার খুলুন।">This private link randomly assigns one of two interfaces and keeps it on repeat visits. We compare completion and timing across designs. No model training or evaluation. Stop or focus loss discards unfinished gameplay. Reopen this link to delete all records.</p>
+      <label><input id="progressAgree" type="checkbox" autocomplete="off"> <span data-bn="ঐচ্ছিক · মাঝপথে থামলেও অনুশীলন শুরু ও কত রাউন্ড শেষ করেছি তা জানাতে সম্মত।">Optional · I agree to share practice start and how many rounds I finish, even if I stop.</span></label>
+      <p data-bn="প্রতি লিংকে সর্বোচ্চ কতদূর খেলেছেন তা ৯০ দিন পর্যন্ত রাখা হয়। অসম্পূর্ণ খেলার নোট বা কী পাঠানো হয় না। এই অনুমতি ছাড়াও খেলে ফল পাবেন।">Only the furthest milestone is kept per link for up to 90 days. No unfinished notes or keys are sent. You can play and get results without sharing milestones.</p>
     </div>
-    <label><input type="checkbox" id="agree"> I am 18 or older and agree to this study and upload.<span id="uiAgreement" hidden> I agree to the interface comparison.</span></label>
+    <label><input type="checkbox" id="agree" autocomplete="off"> <span data-bn="আমার বয়স অন্তত ১৮ বছর। কাজটি ও ঝুঁকি বুঝেছি। আমি স্বেচ্ছায় গবেষণায় অংশ নিতে এবং সম্পূর্ণ খেলার তথ্য ও ফলাফল আপলোড করতে সম্মত।">I am 18 or older. I understand the task and its risks. I freely agree to participate and upload my completed play and results.</span> <span id="uiAgreement" hidden data-bn="আমি ইন্টারফেস তুলনায় অংশ নিতেও সম্মত।">I agree to the interface comparison.</span></label>
     <div id="optional" hidden>
-      <b>Optional model improvement</b>
-      <p><span id="privateHint">Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.</span>
-      With permission, your first eligible session automatically enters either the training group or
-      a separate validation group. We use these groups to improve and test predictions about game settings.
-      Leave this unchecked to get the same Rhythm Card without contributing to model updates.</p>
-      <label><input type="checkbox" id="optIn" autocomplete="off"> I agree to model training and evaluation using this session.</label>
+      <b data-bn="মডেল উন্নয়নের অনুমতি ঐচ্ছিক">Optional model improvement</b>
+      <p><span id="privateHint" data-bn="ব্যক্তিগত লিংকে একটি এলোমেলো আইডি দিয়ে আপনার সেশনগুলো যুক্ত থাকে। লিংকটি গোপন রাখুন ও আবার ব্যবহার করুন।">Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.</span>
+      <span data-bn="অনুমতি দিলে প্রথম যোগ্য সেশন প্রশিক্ষণ অথবা আলাদা যাচাই দলে যাবে। যাচাইয়ে উত্তীর্ণ মডেল স্বয়ংক্রিয়ভাবে চালু হতে পারে। টিক না দিলেও একই Rhythm Card পাবেন।">With permission, your first eligible session enters training or a separate validation group. Models that pass validation may be deployed automatically. Leave this unchecked to get the same Rhythm Card.</span></p>
+      <label><input type="checkbox" id="optIn" autocomplete="off"> <span data-bn="আমার প্রথম যোগ্য সেশন মডেল প্রশিক্ষণ অথবা যাচাইয়ের জন্য ব্যবহারে সম্মত।">I agree to model training or evaluation using my first eligible session.</span></label>
     </div>
-    <p id="reportOnly" hidden>Report only. This invitation does not allow model training or evaluation.</p>
+    <p id="reportOnly" hidden data-bn="শুধু রিপোর্ট। এই আমন্ত্রণে মডেল প্রশিক্ষণ বা যাচাই হয় না।">Report only. This invitation does not allow model training or evaluation.</p>
     <details id="manage" hidden>
-      <summary>Manage consent and study records</summary>
-      <p>Reopen the study in this browser to withdraw. This excludes all your linked sessions from future
-      training and evaluation. Affected models are retired. Your original study reports remain until expiry unless you also delete them.</p>
-      <button id="withdraw">Withdraw model permission</button>
-      <p>Leaving the study permanently deletes your registration and all its sessions.</p>
-      <button id="leave" disabled>Leave study and delete sessions</button>
+      <summary data-bn="সম্মতি ও গবেষণার তথ্য ব্যবস্থাপনা">Manage consent and study records</summary>
+      <p data-bn="এই ব্রাউজারে গবেষণার লিংক আবার খুলে অনুমতি ফেরত নিতে পারেন। এতে সব সংযুক্ত সেশন ভবিষ্যৎ প্রশিক্ষণ ও যাচাই থেকে বাদ যাবে। সংশ্লিষ্ট মডেল অবসরে যাবে। আলাদা করে না মুছলে মেয়াদ শেষ হওয়া পর্যন্ত রিপোর্ট থাকবে।">Reopen the study in this browser to withdraw. This excludes all your linked sessions from future training and evaluation. Affected models are retired. Your original study reports remain until expiry unless you also delete them.</p>
+      <button id="withdraw" data-bn="মডেলের অনুমতি ফেরত নিন">Withdraw model permission</button>
+      <p data-bn="গবেষণা ছাড়লে নিবন্ধন, সব সংশ্লিষ্ট সেশন ও ঐচ্ছিক উত্তর স্থায়ীভাবে মুছে যাবে।">Leaving permanently deletes your registration, all linked sessions and optional responses.</p>
+      <button id="leave" disabled data-bn="গবেষণা ছেড়ে সব সেশন মুছুন">Leave study and delete sessions</button>
     </details>
   </section>
   <div id="track"><div id="note" hidden></div><div id="keys"><span>F · Left</span><span>J · Right</span></div></div>
@@ -457,15 +463,15 @@ body.rest main{max-width:838px;text-align:center}
     <p id="exportHint">The private report includes the timing chart. The PNG shows only baseline hit rate, median offset and artwork.</p>
   </section>
   <fieldset id="survey" hidden>
-    <legend>Optional feedback</legend>
-    <p>Send either answer with your link’s finished or stopped status for up to 90 days. No gameplay is included.</p>
-    <label>How bored did you feel?
+    <legend data-bn="ঐচ্ছিক মতামত">Optional feedback</legend>
+    <p data-bn="খেলা শেষ করেছেন নাকি থেমেছেন সেই তথ্যসহ যেকোনো উত্তর সর্বোচ্চ ৯০ দিনের জন্য পাঠাতে পারেন। খেলার তথ্য এতে থাকে না।">Send either answer with your link’s finished or stopped status for up to 90 days. No gameplay is included.</p>
+    <label><span data-bn="কতটা বিরক্ত লেগেছে?">How bored did you feel?</span>
       <select id="rating"><option value="">Skip</option><option value="1">1 · Not at all</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very</option></select>
     </label>
-    <label>Which round felt longest?
+    <label><span data-bn="কোন রাউন্ড সবচেয়ে দীর্ঘ মনে হয়েছে?">Which round felt longest?</span>
       <select id="longest"><option value="">Skip</option><option>1</option><option>2</option><option>3</option><option>4</option></select>
     </label>
-    <button id="sendSurvey" disabled>Share feedback</button>
+    <button id="sendSurvey" disabled data-bn="মতামত পাঠান">Share feedback</button>
     <span id="surveyStatus" role="status"></span>
   </fieldset>
   <a id="arcadeLink" hidden target="_blank" rel="noopener noreferrer">Play Night Rush ↗ · Arcade only, no study uploads</a>
@@ -488,6 +494,21 @@ function offerArcade(){
 }
 const headers = {Authorization:common?"Journey":"Bearer " + token};
 const agree = el("agree"), optIn = el("optIn");
+const language=el("consentLanguage");
+language.value="en";
+el("lobbyDocs").hidden=location.protocol==="file:";
+const translated=(en,bn)=>language.value==="bn"?bn:en;
+language.onchange=()=>{
+  for(const id of ["notice","survey"])el(id).lang=language.value;
+  for(const node of document.querySelectorAll("[data-bn]")){
+    node.dataset.en??=node.textContent;
+    node.textContent=translated(node.dataset.en,node.dataset.bn);
+  }
+  for(const a of el("notice").querySelectorAll("a"))a.setAttribute("href",a.pathname+translated("","?lang=bn"));
+  agree.checked=optIn.checked=el("progressAgree").checked=false;
+  start.disabled=true;
+  if(!agree.disabled)statusLine.textContent=translated("Read the study details before starting.","শুরু করার আগে গবেষণার বিবরণ পড়ুন।");
+};
 let journey=!token, uiPilot=false, shareProgress=false;
 const guide=el("keyGuide");
 function previewSide(side){
@@ -620,7 +641,7 @@ async function checkPersonalLink(){
   finally{document.body.classList.remove("checking")}
 }
 el("withdraw").onclick=async()=>{
-  if(!confirm("Withdraw model permission for all your linked sessions? This cannot be undone."))return;
+  if(!confirm(translated("Withdraw model permission for all your linked sessions? This cannot be undone.","সব সংযুক্ত সেশন থেকে মডেলের অনুমতি ফেরত নেবেন? সিদ্ধান্তটি আর বদলানো যাবে না।")))return;
   start.disabled=agree.disabled=el("withdraw").disabled=true;
   try{
     const r=await fetch("/api/withdraw",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
@@ -628,13 +649,13 @@ el("withdraw").onclick=async()=>{
     optIn.checked=false;
     el("optional").hidden=true;
     el("reportOnly").hidden=false;
-    statusLine.textContent="Permission withdrawn. Your linked sessions are now report only.";
-  }catch{statusLine.textContent="Withdrawal unconfirmed. Retry or contact the study owner.";el("withdraw").disabled=false}
+    statusLine.textContent=translated("Permission withdrawn. Your linked sessions are now report only.","অনুমতি ফেরত নেওয়া হয়েছে। সংযুক্ত সেশনগুলো এখন শুধু রিপোর্টের জন্য থাকবে।");
+  }catch{statusLine.textContent=translated("Withdrawal unconfirmed. Retry or contact the study owner.","অনুমতি ফেরত নেওয়া নিশ্চিত হয়নি। আবার চেষ্টা করুন বা আমন্ত্রণকারীকে ব্যক্তিগতভাবে জানান।");el("withdraw").disabled=false}
   agree.disabled=false;
   start.disabled=!agree.checked;
 };
 el("leave").onclick=async()=>{
-  if(!confirm("Permanently delete your registration and all its sessions? This cannot be undone."))return;
+  if(!confirm(translated("Permanently delete your registration and all its sessions? This cannot be undone.","নিবন্ধন ও সব সেশন স্থায়ীভাবে মুছবেন? তথ্য আর ফিরিয়ে আনা যাবে না।")))return;
   start.disabled=agree.disabled=el("withdraw").disabled=el("leave").disabled=true;
   try{
     const r=await fetch("/api/withdraw-study",{method:"POST",headers,signal:AbortSignal.timeout(20000)});
@@ -642,8 +663,8 @@ el("leave").onclick=async()=>{
     el("notice").hidden=true;
     el("survey").hidden=true;
     el("reviewStudy").hidden=true;
-    statusLine.textContent="Your registration and sessions have been deleted.";
-  }catch{statusLine.textContent="Deletion unconfirmed. Reload or contact the study owner with your receipt."}
+    statusLine.textContent=translated("Your registration and sessions have been deleted.","আপনার নিবন্ধন ও সেশন মুছে ফেলা হয়েছে।");
+  }catch{statusLine.textContent=translated("Deletion unconfirmed. Reload or contact the study owner with your receipt.","তথ্য মুছে ফেলা নিশ্চিত হয়নি। পাতা আবার খুলুন বা রসিদসহ আমন্ত্রণকারীকে ব্যক্তিগতভাবে জানান।")}
 };
 async function respond(body){
   const r=await fetch("/api/ui-response",{method:"POST",headers:{...headers,"Content-Type":"application/json"},
@@ -682,7 +703,7 @@ async function upload() {
   let report;
   try {
     const response = await fetch("/api/session", {method:"POST", headers:{...headers,"Content-Type":"application/json"},
-      body:JSON.stringify({session, receipt, consent:"timing-v2", study_agreed:true, training_opt_in:trainingOptIn,
+      body:JSON.stringify({session, receipt, consent:"timing-v2", notice_language:language.value, study_agreed:true, training_opt_in:trainingOptIn,
         ui_consent:uiPilot?"ui-v1":undefined, progress_consent:shareProgress?"progress-v1":undefined}),
       signal:AbortSignal.timeout(30000)});
     if (!response.ok) {
@@ -789,7 +810,7 @@ function halt(message) {
   save.hidden = true;
   start.disabled = order.disabled = false;
   if (token) {
-    el("notice").hidden = agree.checked = false;
+    language.disabled=el("notice").hidden = agree.checked = false;
     optIn.checked = optIn.disabled = trainingOptIn = false;
     el("withdraw").disabled=false;
     start.disabled = el("track").hidden = true;
@@ -862,7 +883,7 @@ function tick(t) {
 start.onclick = async () => {
   if (token && !block) {
     if (!agree.checked) return;
-    el("progressAgree").disabled=true;
+    language.disabled=el("progressAgree").disabled=true;
     start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = true;
     statusLine.textContent = "Checking invitation and storage…";
     try {
@@ -880,7 +901,7 @@ start.onclick = async () => {
       receipt = crypto.randomUUID();
     } catch (error) {
       statusLine.textContent = error.message;
-      el("progressAgree").disabled=false;
+      language.disabled=el("progressAgree").disabled=false;
       start.disabled = agree.disabled = optIn.disabled = el("withdraw").disabled = false;
       return;
     }
