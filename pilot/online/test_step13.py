@@ -16,7 +16,7 @@ class Sandbox:
         self.name = "validation_test_" + uuid4().hex
         conn.execute("CREATE SCHEMA " + self.name)
         for script in ("schema", "reader", "step11", "step13", "step13", "model_registry", "monitor", "monitor",
-                       "engagement", "engagement"):
+                       "engagement", "engagement", "journey", "journey"):
             sql = Path(f"pilot/online/{script}.sql").read_text(encoding="utf-8")
             self.execute(sql.replace("SCHEMA public", "SCHEMA "+self.name))
 
@@ -41,7 +41,7 @@ class Sandbox:
                 (receipt, participant_id, created_at, consent, training_opt_in, trial_hash,
                  session_data, report, disposition)
             SELECT gen_random_uuid(), i.participant_id, clock_timestamp(), 'timing-v2', true, i.token_hash,
-                   log.session_data, jsonb_build_object('order',i.block_order,
+                   log.session_data, jsonb_build_object('order',i.block_order,'ui_version','journey',
                       'hit_pct',jsonb_build_object('standard',75,'preview',89,'wide',83,'retest',76),
                       'protocol_version','two-lane-v1','feature_version','timing-9-v1',
                       'base_model_hash',%s::text,'served_model_id','v1-100-timing'), 'eligible'

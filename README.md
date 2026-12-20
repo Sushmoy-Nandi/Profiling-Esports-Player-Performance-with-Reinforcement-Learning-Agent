@@ -4,6 +4,8 @@
 
 [Timing Lab practice](https://two-lane-timing-pilot.vercel.app/) and [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) are public. Neither uploads play. If you have a private study invitation, use it before playing Arcade to avoid extra practice.
 
+For the Journey study, issue one private [participant link](pilot/README.md#invite-a-player) per person. Players can opt in to model use separately from study upload. The weekly pipeline assigns eligible plays to training or held-out validation based on the invitation group.
+
 **Open RL profiles** to compare two simulated players who each hit 69 of 100 notes. Select **Score only**, then **Timing and error types**. The score alone produces identical forecasts. With timing data the model predicts different benefits from a longer preview and a wider hit window. In fresh trials player 100 clearly benefited more from preview, while player 106 had a near tie.
 
 The profiler predicted the larger benefit or a tie in 78.54% of held-out Q-learning runs. Score alone achieved 41.25%. The agents practiced both conditions. These results describe simulated gameplay. Human validation remains open.

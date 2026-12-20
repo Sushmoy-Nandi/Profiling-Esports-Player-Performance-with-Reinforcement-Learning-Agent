@@ -105,12 +105,14 @@ class ApiTests(unittest.TestCase):
 
     def test_personal_order_and_consent(self, connect):
         db = connect.return_value.__enter__.return_value
-        db.execute.return_value.fetchone.return_value = ("B", True, "control", False)
+        db.execute.return_value.fetchone.return_value = ("B", True, "journey", False)
         self.client.headers["Authorization"] = "Bearer p2_" + "x"*32
         data = dict(example("A"), consent="timing-v2", study_agreed=True, training_opt_in=True)
         self.assertEqual(self.client.post("/api/session", json=data).status_code, 422)
         data["session"] = example("B")["session"]
-        db.execute.return_value.fetchone.return_value = ("B", False, "control", False)
+        db.execute.return_value.fetchone.return_value = ("B", True, "control", False)
+        self.assertEqual(self.client.post("/api/session", json=data).status_code, 422)
+        db.execute.return_value.fetchone.return_value = ("B", False, "journey", False)
         self.assertEqual(self.client.post("/api/session", json=data).status_code, 422)
         db.execute.return_value.fetchone.return_value = None
         self.assertEqual(self.client.get("/api/ready").status_code, 403)

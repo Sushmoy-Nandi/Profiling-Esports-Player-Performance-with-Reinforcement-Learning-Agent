@@ -353,8 +353,9 @@ body.rest main{max-width:838px;text-align:center}
     <div id="optional" hidden>
       <b>Optional model improvement</b>
       <p>Your personal link connects repeat sessions using a random ID. Keep it private and reuse it.
-      With permission, the team may use your first eligible session to train or evaluate models
-      that predict how game settings affect scores. Leaving this unchecked still gives you your report.</p>
+      With permission, your first eligible session automatically enters either the training group or
+      a separate validation group. We use these groups to improve and test predictions about game settings.
+      Leave this unchecked to get the same Rhythm Card without contributing to model updates.</p>
       <label><input type="checkbox" id="optIn" autocomplete="off"> I agree to model training and evaluation using this session.</label>
     </div>
     <p id="reportOnly" hidden>Report only. This invitation does not allow model training or evaluation.</p>
@@ -562,6 +563,7 @@ async function checkPersonalLink(){
     el("progressAgree").checked=false;
     el("withdraw").hidden=uiPilot;
     el("optional").hidden=!info.can_opt_in;
+    if(info.can_opt_in)el("entryMode").textContent="Journey study · Private link";
     el("reportOnly").hidden=info.can_opt_in || uiPilot;
     el("withdraw").disabled=!info.can_opt_in;
     el("leave").disabled=false;
@@ -650,7 +652,9 @@ async function upload() {
     el("retry").hidden = false;
     return;
   }
-  statusLine.textContent = "Session saved. Thank you for playing!";
+  statusLine.textContent = "Session saved. "+(trainingOptIn
+    ? "Model permission recorded. Only your first eligible session can be used."
+    : "This session won’t be used for model training or validation.");
   offerArcade();
   if(journey)showCard(report);
   else{

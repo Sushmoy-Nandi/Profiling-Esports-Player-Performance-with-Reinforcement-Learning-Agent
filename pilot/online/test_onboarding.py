@@ -161,6 +161,8 @@ def check(page):
         page.click("#reviewStudy")
         assert "#invite=" in page.url and page.is_disabled("#start")
         assert not page.is_checked("#agree") and not page.is_checked("#optIn")
+        assert "Journey study" in page.inner_text("#entryMode")
+        assert page.is_hidden("#progressAgree") and page.is_hidden("#uiNotice")
         page.check("#agree")
         if opt_in:
             page.check("#optIn")
@@ -197,6 +199,8 @@ def check(page):
         page.click("#retry")
         page.wait_for_selector("#profile")
         assert uploads[-1] == payload and "Session saved" in page.inner_text("#status")
+        assert ("Model permission recorded" in page.inner_text("#status")) == opt_in
+        assert "ui_consent" not in payload and "progress_consent" not in payload
         assert "+2.4 pp" in page.inner_text("#gains") and "80.0%" in page.inner_text("#estimates")
         report = download(page, "#downloadReport")
         artwork = download(page, "#downloadArt")

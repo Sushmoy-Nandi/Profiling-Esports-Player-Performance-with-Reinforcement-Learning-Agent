@@ -106,7 +106,7 @@ def exercise(db, artifact, run):
                 sample := jsonb_build_object('absolute_error',CASE WHEN n<=20 THEN 1 ELSE 2 END,'observed',0);
                 SELECT state INTO result FROM public.pilot_monitored_submit(token,gen_random_uuid(),
                   'timing-v2',true,token,jsonb_build_object('order',assigned),
-                  jsonb_build_object('unreliable_frames',false,'gains_pp',
+                  jsonb_build_object('unreliable_frames',false,'ui_version','journey','gains_pp',
                     jsonb_build_object('preview',sample,'wide',sample)),epoch,ARRAY[0,0]::numeric[]);
                 ASSERT result='eligible';
                 IF n=20 OR n=39 THEN

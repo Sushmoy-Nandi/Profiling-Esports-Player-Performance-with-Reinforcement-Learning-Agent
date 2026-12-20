@@ -177,7 +177,10 @@ def issue(data: Invitation, request: Request):
             return {"token": token, "order": row[0], "group": "UI pilot", "ui_version": row[1]}
         order, cohort = db.execute("SELECT * FROM public.pilot_assign(%s,%s)",
                                    (digest, data.device_check)).fetchone()
-    return {"token": token, "order": order, "group": cohort}
+        entry = db.execute("SELECT * FROM public.pilot_entry(%s)", (digest,)).fetchone()
+        if entry != (order, not data.device_check, "journey", False):
+            raise HTTPException(503, "Journey invitation setup is incomplete.")
+    return {"token": token, "order": order, "group": cohort, "ui_version": entry[2]}
 
 
 @app.post("/api/withdraw")
@@ -322,7 +325,7 @@ def submit(data: Submission, invitation=Depends(invited)):
     if pilot != bool(data.ui_consent) or (data.progress_consent and not pilot):
         raise HTTPException(422, "Check your UI pilot consent.")
     if data.consent == "timing-v2":
-        if not data.study_agreed or (data.training_opt_in and not allowed):
+        if not data.study_agreed or (data.training_opt_in and (not allowed or pilot or ui != "journey")):
             raise HTTPException(422, "Invalid study or training consent.")
     elif digest or data.training_opt_in:
         raise HTTPException(422, "Use the current study consent.")

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path("build/online").resolve()))
 from test_api import example, main
 from test_step13 import Sandbox, check, connect
+from test_step21 import exercise_journey
 from retrain import advance, initialize, check_candidate
 from esports_profiling.rl.adapt import apply_candidate
 from esports_profiling.rl.telemetry import timing_features
@@ -41,9 +42,11 @@ def replay(db):
             if role == "pilot_writer" or role == "pilot_trainer" and table.startswith("pilot_"):
                 assert not can_read
             assert can_write == (role == "pilot_trainer" and table == "active_model")
+    exercise_journey(db, "development")
     db.populate(40, "development")
     frozen = run(0)
     assert frozen["reason"] == "candidate_frozen", frozen
+    exercise_journey(db, "evaluation")
     assert db.execute("SELECT * FROM public.pilot_assign_ui('blocked')").fetchone() is None
     assert run(0)["reason"] == "already_checked"
     assert run(1)["reason"] == "evaluation_size"

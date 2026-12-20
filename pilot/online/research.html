@@ -74,16 +74,19 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <div class="row"><h2>Participant invitations</h2><span class="badge" id="eligible">Checking eligibility…</span></div>
 <p id="counts"></p>
 <p id="pending" class="hint" hidden></p>
-<details class="sub"><summary>Create a private link</summary>
-<p>Issue one link per person. Save it now and reuse it for repeat visits. Only a digest is stored.
-Links expire in 90 days. The server assigns the next block order. Device checks are always excluded.</p>
+<details class="sub"><summary>Create a private link · Journey study</summary>
+<p>Send a different Journey link to each person. Copy the full link now and reuse it for repeat visits.
+Only a digest is stored. Links expire in 90 days.</p>
+<p id="journeyGroup" class="hint">The server assigns the block order and group. With optional model consent, the first eligible session can contribute to training or held-out validation.</p>
 <p><label><input type="checkbox" id="review" autocomplete="off"> I confirm the applicable study and training consent review is complete.</label></p>
-<div class="tools sub"><button class="primary" id="issue" disabled>Create participant link</button><button id="device">Create device test link</button></div>
+<div class="tools sub"><button class="primary" id="issue" disabled>Create Journey participant link</button></div>
+<div id="issued" hidden><p id="assigned"></p><input id="url" readonly aria-label="Private invitation URL"> <button id="copy">Copy link</button></div>
+<p id="issuedStatus" role="status"></p>
+<h3>Separate tests · No model use</h3>
+<button id="device">Create device test link</button>
 <p>First observe 5–8 volunteers with separate device links. Ask where play felt repetitive, how much time remained and whether the card made sense. Avoid score coaching. Keep only consented aggregate observations.</p>
 <label><input type="checkbox" id="uiReview" autocomplete="off"> Usability checks, UI study review, consent and comparison criteria are complete.</label>
 <div class="tools sub"><button id="issueUI" disabled>Create randomized UI pilot link</button><small>Separate from model data. Paused during validation.</small></div>
-<div id="issued" hidden><p id="assigned"></p><input id="url" readonly aria-label="Private invitation URL"> <button id="copy">Copy link</button></div>
-<p id="issuedStatus" role="status"></p>
 </details>
 </article>
 <article class="sub">
@@ -158,7 +161,9 @@ async function issue(device,pilot=false){
     if(r.status===409){$("issuedStatus").textContent="Wait until validation closes.";return}
     if(!r.ok)throw Error();
     const info=await r.json();
-    $("assigned").textContent=info.group+(info.ui_version?" · "+info.ui_version:"")+" · Order "+info.order+" · Copy before leaving this page";
+    const use=pilot?"UI comparison only":device?"Device check only":
+      info.group==="evaluation"?"Held-out validation with consent":"Training with consent";
+    $("assigned").textContent=use+" · "+info.ui_version+" · Order "+info.order+" · Copy before leaving this page";
     $("url").value=location.origin+"/#invite="+info.token;
     $("issued").hidden=false;$("issuedStatus").textContent="";
   }catch{$("issuedStatus").textContent="Could not issue link. Check the connection and retry."}
@@ -196,8 +201,8 @@ async function compareUI(){
     data.metrics.forEach((m,i)=>row("uiMetrics",[m.label,...m.means.map((v,j)=>number(v)+" ("+m.n[j]+")"),
       number(m.delta),m.low==null?"—":number(m.low)+" to "+number(m.high),(i?"±":"≥ +")+m.limit]));
     const decision=order!=="all"||frame!=="all"?"Subgroup only. Review the full sample before deciding.":
-      data.metrics.every(m=>m.passed)?"Targets met. Review subgroups and missing data before any release.":
-      "Keep the current study UI. Sample size or confidence limits do not meet all targets.";
+      data.metrics.every(m=>m.passed)?"Comparison targets met. Review subgroups and missing data.":
+      "UI comparison inconclusive. Sample size or confidence limits do not meet all targets.";
     $("uiStatus").textContent=decision+" Provisional minimum of "+data.minimum+" per arm per measure. No automatic switch.";
     $("uiData").hidden=false;
   }catch(e){if(request===uiRequest)$("uiStatus").textContent=e.message}
@@ -329,7 +334,8 @@ function list(){
     const d=flat(s),link=document.createElement("button"),badge=document.createElement("span");
     link.className="link";link.title=s.receipt;link.textContent=s.receipt.slice(0,8);link.onclick=()=>openSession(s,link);
     badge.className=d.outside_range?"badge flag":"badge";badge.textContent=d.outside_range?"Outside":"Within";
-    const usage = d.ui_consent ? "UI pilot · "+d.ui_version : d.eligibility==="eligible" ? d.group : d.eligibility.replaceAll("_"," ");
+    const usage = d.ui_consent ? "UI pilot · "+d.ui_version : d.eligibility==="eligible" ?
+      "Journey · "+(d.group==="evaluation"?"Validation":"Training") : d.eligibility.replaceAll("_"," ");
     row("rows",[link,usage,date(s),d.order,versionOf(s),pct(d.baseline_pct),pct(d.cue_pct),ms(d.motor_sd_ms),d.predicted,d.observed,badge]);
   }
 }
@@ -407,6 +413,10 @@ async function refresh(){
     compareUI();
     monitor(data.monitor);
     const pending=data.pending?.[0];
+    $("journeyGroup").textContent=(pending ?
+      "New links enter held-out validation. Results stay private until the round closes." :
+      "New links enter development for training.")+
+      " Only the first eligible session per person with optional model consent counts. The server assigns the block order.";
     $("pending").hidden=!pending;
     if(pending)$("pending").textContent="Round "+pending.round_id+" · New participants enter evaluation. "+pending.total+" / "+data.monitor.evaluation+" eligible · A "+pending.a+" · B "+pending.b+" · At least "+data.monitor.per_order+" per order. Results stay hidden until the decision.";
     sessions=data.sessions;

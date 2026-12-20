@@ -10,7 +10,7 @@ DECLARE
     data_b jsonb;
     first_id uuid := gen_random_uuid();
     other_id uuid := gen_random_uuid();
-    quality jsonb := '{"unreliable_frames":false}';
+    quality jsonb := '{"unreliable_frames":false,"ui_version":"journey"}';
     v text := 'timing-v2';
     seen text;
 BEGIN
