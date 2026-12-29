@@ -1,5 +1,6 @@
 """Exercise the staged FastAPI scorer and registry in a disposable PostgreSQL schema."""
 from contextlib import nullcontext
+from uuid import uuid4
 from datetime import date, timedelta
 import os
 from pathlib import Path
@@ -19,7 +20,34 @@ from esports_profiling.rl.adapt import apply_candidate
 from esports_profiling.rl.telemetry import timing_features
 
 
+def check_showcase(db):
+    with db.conn.transaction(force_rollback=True), patch.object(main, "connect", return_value=nullcontext(db)):
+        assert not db.execute("SELECT has_table_privilege('pilot_trainer',%s,'SELECT')",
+                              (db.name+".showcase_rounds",)).fetchone()[0]
+        if os.environ.get("CI_POSTGRES"):
+            db.execute("SET LOCAL ROLE pilot_writer")
+        receipt = str(uuid4())
+        notes = [dict(target=1, key=1, offset=(i-10)*7, ai_key=-1, ai_offset=0) for i in range(20)]
+        client = TestClient(main.app, headers={"X-Showcase":"share"})
+        payload = dict(receipt=receipt, consent="showcase-v1", mode="duel", notes=notes)
+        record = client.post("/api/showcase", json=payload)
+        assert record.status_code == 200, record.text
+        assert client.post("/api/showcase", json=payload).json() == record.json()
+        notes[0]["offset"] = 20
+        assert client.post("/api/showcase", json=payload).status_code == 409
+        if os.environ.get("CI_POSTGRES"):
+            db.execute("SET LOCAL ROLE pilot_reader")
+        saved, = db.execute("SELECT summary FROM public.showcase_dashboard").fetchall()
+        assert saved[0]["hits"] == 15 and saved[0]["ai_hits"] == 0
+        db.execute("RESET ROLE")
+        assert db.execute("SELECT count(*) FROM public.pilot_sessions").fetchone()[0] == 0
+        assert client.post("/api/showcase/remove", json=dict(receipt=receipt),
+                           headers={"X-Showcase":"remove"}).status_code == 204
+        assert not db.execute("SELECT * FROM public.showcase_rounds").fetchall()
+
+
 def replay(db):
+    check_showcase(db)
     initialize(db, main.config)
     week = date(2027, 1, 4)
     def run(n):

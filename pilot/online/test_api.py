@@ -57,11 +57,36 @@ class ApiTests(unittest.TestCase):
     def test_showcase_runs_without_study_access(self, connect):
         response = self.client.get("/showcase")
         self.assertEqual(response.status_code, 200)
-        self.assertIn("connect-src 'none'", response.headers["content-security-policy"])
-        for token in ("/api/", "@Q_TABLE@", "@NETWORK@"):
+        self.assertIn("connect-src 'self'", response.headers["content-security-policy"])
+        for token in ("/api/session", "@Q_TABLE@", "@NETWORK@"):
             self.assertNotIn(token, response.text)
         self.assertEqual(self.client.post("/showcase").status_code, 405)
         connect.assert_not_called()
+
+    def test_showcase_requires_consent_and_recomputes(self, connect):
+        notes = [dict(target=1, key=1, offset=(i-10)*7, ai_key=None, ai_offset=None) for i in range(20)]
+        game = dict(receipt=str(uuid4()), mode="quick", notes=notes)
+        send = lambda data: self.client.post("/api/showcase", json=data, headers={"X-Showcase": "share"})
+        self.assertEqual(send(game).status_code, 422)
+        game["consent"] = "showcase-v1"
+        self.assertEqual(self.client.post("/api/showcase", json=game).status_code, 403)
+        for patch in (dict(notes=notes[:-1]), dict(consent=False), dict(mode="watch"), dict(hits=20),
+                      dict(mode="duel"), dict(notes=[dict(notes[0], key=0)]+notes[1:])):
+            self.assertEqual(send({**game, **patch}).status_code, 422)
+        connect.assert_not_called()
+        db = connect.return_value.__enter__.return_value
+        db.execute.return_value.fetchone.return_value = [uuid4()]
+        self.assertEqual(send(game).status_code, 200)
+        result = db.execute.call_args.args[1][-1].obj
+        self.assertEqual(result["hits"], 15)
+        self.assertAlmostEqual(result["cue"], 87.802, places=2)
+        self.assertAlmostEqual(result["motor"], 47.498, places=2)
+        for n in notes[:9]:
+            n.update(offset=None, key=0)
+        self.assertEqual(send(game).status_code, 200)
+        self.assertIsNone(db.execute.call_args.args[1][-1].obj["cue"])
+        db.execute.return_value.fetchone.return_value = [None]
+        self.assertEqual(send(game).status_code, 409)
 
     def test_valid(self, connect):
         connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("legacy", None)] * 2
@@ -198,6 +223,8 @@ class ResearchTests(unittest.TestCase):
         return self.client.post("/research/login", json={"password": os.environ["RESEARCH_PASSWORD"]})
 
     def test_public_and_game_access(self, reader):
+        for path in ("/research/showcase", "/research/showcase/"+str(uuid4())):
+            self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.get("/research/ui-pilot").status_code, 401)
         self.assertIn("Researcher password", self.client.get("/research").text)
         self.assertEqual(self.client.post("/research/login", json={"password": "game-only"}).status_code, 401)

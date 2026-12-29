@@ -413,6 +413,34 @@ def check_showcase(page):
             assert "Too few presses" in page.inner_text("#recap")
         page.click("#result .back")
     assert requests == ["https://pilot.invalid/showcase"] and not errors, (requests, errors)
+    uploads = []
+
+    def save(route):
+        uploads.append(route.request.post_data_json)
+        if len(uploads) == 1:
+            route.fulfill(status=503)
+        else:
+            route.fulfill(json={"round_id": "d62d165d-7188-4a9e-bb49-789044662e6d"})
+
+    page.route("**/api/showcase", save)
+    page.route("**/api/showcase/remove", lambda r: r.fulfill(status=204))
+    page.check("#share")
+    page.click('[data-mode="watch"]')
+    page.evaluate("advance(25000)")
+    page.click("#result .back")
+    assert not uploads and not page.is_checked("#share")
+    page.check("#share")
+    page.click('[data-mode="duel"]')
+    page.evaluate("advance(25000)")
+    page.click("#retrySave")
+    page.get_by_text("Saved to Showcase Analytics", exact=False).wait_for()
+    assert len(uploads) == 2 and uploads[0] == uploads[1]
+    assert uploads[0]["consent"] == "showcase-v1" and len(uploads[0]["notes"]) == 20
+    page.click("#removeSave")
+    page.get_by_text("Removed from the dashboard.").wait_for()
+    page.click("#again")
+    page.evaluate("advance(25000)")
+    assert len(uploads) == 2 and not errors, errors
 
 
 def check_documents(page):

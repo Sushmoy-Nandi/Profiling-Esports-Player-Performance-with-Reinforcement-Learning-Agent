@@ -244,6 +244,14 @@ Treat inferred values as effective task parameters, including attention, strateg
 
 ## Classroom showcase
 
+Before deploying the sharing feature, apply [showcase.sql](online/showcase.sql) as the database owner after the study roles exist. The writer can execute save and removal functions. Only the existing dashboard reader can query the view among the application roles. The trainer has no access. No new credentials are needed.
+
+Sharing is off by default. An adult can check the box before one Quick Play or Human vs AI round. Only completion sends 20 targets, key choices, timing offsets and any AI responses. The server computes scores and the 20-note model estimates from the taps. Each round gets a random ID, a timestamp and a consent version. No study token, persistent player ID or browser credentials accompany the request. The data cannot establish identity or verify that the taps came from a human.
+
+The results screen confirms the save and allows retries with the same receipt or removal while that screen is open. A new round requires a new opt-in. Watch AI Play, cancelled rounds and the offline file stay local. The dashboard hides records after 30 days and the daily expiration job removes them. The endpoint accepts up to 500 new rounds per rolling day.
+
+Sign in to [Showcase Analytics](https://rhythm-game-ai-sushmoy.vercel.app/research#showcase). The visible tab checks for new rounds every 10 seconds. Filter by mode or round ID, select a round to inspect the 20 notes, or download the filtered summary CSV. Keep exports private and remove them when no longer needed.
+
 [Open the showcase](https://rhythm-game-ai-sushmoy.vercel.app/showcase) on desktop or mobile. Each round takes 25 seconds after the countdown. Press F or J, or tap the pads when the note crosses a ring. Escape or loss of focus pauses the game. The page makes no study requests. For offline use, open the staged `build/online/showcase.html` directly in a browser.
 
 - **Quick Play** scores the first tap after the lane appears. The preview is 300 ms and the hit window is ±50 ms. The profile is an exploratory estimate from a separate network. Fewer than 12 taps suppress the estimate. Predictions outside the training range show observed statistics instead. Practice tips use error counts.

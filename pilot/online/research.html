@@ -48,13 +48,57 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 #monitorHint{margin:10px 0 0}
 #version{max-width:100%}
 @media(max-width:880px){.versions{grid-template-columns:1fr 1fr}.versions strong{font-size:14px}}
+.tabs{display:flex;gap:22px;border-bottom:1px solid #cbd6e0;margin-bottom:24px}
+.tabs a{color:var(--slate);text-decoration:none;font-weight:650;padding:0 2px 11px}
+.tabs a[aria-current]{color:var(--teal);border-bottom:3px solid}
+#demoStats,#demoCharts{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:931px){#demoStats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:740px){#demoCharts{grid-template-columns:minmax(0,1fr)}#demoStats article{padding:12px}#demoStats strong{font-size:23px}}
+.demoBar{display:grid;grid-template-columns:82px 1fr 52px;align-items:center;gap:10px;margin-top:12px;font-size:13px}
+.demoBar i{background:#edf1f6;height:11px;border-radius:6px;overflow:hidden}
+.demoBar b{display:block;height:100%;background:var(--teal)}
+.demoBar.ai b{background:var(--blue)}
+.demoBar span:last-child{text-align:right;font-weight:600}
+#demoRows tr[aria-selected=true]{background:#e9f6f4}
+#demoTable th{z-index:1}
 </style>
 <header><nav>
 <div class="brand"><svg viewBox="0 0 28 28" aria-hidden="true"><path stroke="#48d6bc" stroke-width="6" d="M3 9V20M14 0V28M25 5V23"/></svg>Timing Lab <span class="tag">Two-lane rhythm study</span></div>
 <div class="tools"><small id="fresh"></small><button id="logout">Sign out</button></div>
 </nav></header>
 <main>
+<div class="tabs" aria-label="Dashboard sections">
+<a id="studyTab" href="#study">Research study</a>
+<a id="demoTab" href="#showcase">Showcase Analytics</a>
+</div>
 <div id="alert" role="alert" hidden></div>
+<section id="demo" hidden>
+<div class="row">
+<div><h1>Showcase Analytics</h1><p>Opted-in 20-note rounds from the last 30 days. Separate from research and model training.</p></div>
+<div class="tools"><button id="demoRefresh">↻ Refresh</button><button id="demoExport" class="primary" disabled>Download CSV</button></div>
+</div>
+<div class="row sub"><span class="badge">Classroom demo only</span>
+<div class="tools"><a href="/showcase" rel="noreferrer" target="_blank">Open game ↗</a>
+<select id="demoMode" aria-label="Filter by game mode"><option value="">All modes</option><option value="quick">Quick Play</option><option value="duel">Human vs AI</option></select></div></div>
+<div class="grid stats" id="demoStats"></div>
+<div class="grid" id="demoCharts" hidden>
+<article><h2>Player outcomes</h2><p>Share of notes in the selected rounds</p><div id="demoBreakdown"></div></article>
+<article><h2>Human vs AI</h2><p id="demoDuels"></p><div id="demoRates"></div>
+<p>Players see the target directly. The AI receives noisy cues.</p></article>
+</div>
+<article class="sub">
+<div class="row"><h2>Round history</h2><input type="search" id="demoSearch" placeholder="Find a round ID" aria-label="Find a round ID"></div>
+<p id="demoCount" role="status">Loading rounds…</p>
+<div class="table" id="demoTable" hidden><table><thead><tr><th>Round ID</th><th>Local time</th><th>Mode</th><th>Hits</th><th>AI hits</th><th>Cue reliability</th><th>Motor SD</th><th>Profile</th><th>Early</th><th>Late</th><th>Wrong</th><th>Omitted</th></tr></thead><tbody id="demoRows"></tbody></table></div>
+<button class="sub" id="demoMore" hidden>Show more</button>
+</article>
+<article class="sub" id="demoDetail" hidden>
+<div class="row"><h2 id="demoName" tabindex="-1"></h2><button id="demoClose">Close</button></div>
+<p id="demoInfo"></p>
+<div class="table"><table><thead><tr><th>Note</th><th>Target</th><th>Key</th><th>Offset</th><th>Result</th><th>AI key</th><th>AI offset</th></tr></thead><tbody id="demoNotes"></tbody></table></div>
+</article>
+<footer>Each ID represents one round. The game never shares Watch AI Play. The 20-note model estimates are experimental and have only been tested on simulated players. Fewer than 12 taps or predictions outside the training range leave the estimates blank.</footer>
+</section>
 <section id="overview">
 <div class="row">
 <div><h1>Research dashboard</h1><p>Gameplay and model forecasts from completed sessions</p></div>
@@ -490,7 +534,7 @@ $("search").oninput=list;$("filter").onchange=list;$("block").onchange=trials;
 function message(text=""){$("alert").textContent=text;$("alert").hidden=!text}
 async function get(path,base="/research/sessions"){
   const res=await fetch(base+path,{cache:"no-store",signal:AbortSignal.timeout(25000)});
-  if(res.status===401){location.replace("/research");throw Error("Session expired.")}
+  if(res.status===401){location.reload();throw Error("Session expired.")}
   if(!res.ok)throw Error(res.status===404?"Session no longer available.":"Cannot load data. Refresh to try again.");
   return res.json();
 }
@@ -506,6 +550,7 @@ async function refresh(){
   loading=$("refresh").disabled=true;
   try{
     const data=await get("");
+    if(!$("demo").hidden)return;
     clearTimeout(expiry);
     expiry=setTimeout(()=>location.replace("/research"),(data.seconds_left+1)*1000);
     latest=data;
@@ -537,7 +582,108 @@ $("logout").onclick=async()=>{
   catch{message("Unable to sign out. Check your connection and retry.");window.scrollTo(0,0)}
 };
 window.onpageshow=e=>{if(e.persisted)location.reload()};
+let rounds=[],selectedRound=null,demoBusy=false,limit=50;
+const modeName={quick:"Quick Play",duel:"Human vs AI"};
+const filteredRounds=()=>rounds.filter(r=>(!$("demoMode").value||r.mode===$("demoMode").value)
+  && r.round_id.includes($("demoSearch").value.trim().toLowerCase()));
+function bar(id,label,value,ai=false){
+  const div=document.createElement("div");
+  div.className="demoBar"+(ai?" ai":"");
+  div.innerHTML="<span></span><i><b></b></i><span></span>";
+  div.firstChild.textContent=label;
+  div.lastChild.textContent=pct(value);
+  div.querySelector("b").style.width=value+"%";
+  $(id).append(div);
+}
+function showRounds(){
+  const rows=filteredRounds(),n=rows.length,duels=rows.filter(r=>r.mode==="duel");
+  const estimated=rows.filter(r=>r.summary.status==="Estimated").length;
+  const wins=duels.filter(r=>r.summary.hits>r.summary.ai_hits).length;
+  const draws=duels.filter(r=>r.summary.hits===r.summary.ai_hits).length;
+  const percent=(a,key)=>mean(a.map(r=>r.summary[key]))*5;
+  cards("demoStats",[
+    ["Shared rounds",n,n*20+" notes"],
+    ["Player hit rate",n?pct(percent(rows,"hits")):"—","All selected notes"],
+    ["Neural profiles",estimated,(n-estimated)+" estimates withheld"],
+    ["Player wins",duels.length?wins+" / "+duels.length:"—","Head-to-head rounds"]]);
+  $("demoCharts").hidden=!n;
+  $("demoBreakdown").replaceChildren();$("demoRates").replaceChildren();
+  if(n)for(const [k,label] of Object.entries({hits:"Hit",early:"Early",late:"Late",wrong:"Wrong key",omitted:"No tap"}))
+    bar("demoBreakdown",label,percent(rows,k));
+  $("demoDuels").textContent=duels.length?
+    wins+" player wins, "+(duels.length-wins-draws)+" AI wins and "+draws+" draws. Mean hit rates below.":"No duels in this selection.";
+  if(duels.length){
+    bar("demoRates","Player",percent(duels,"hits"));
+    bar("demoRates","AI",percent(duels,"ai_hits"),true);
+  }
+  $("demoTable").hidden=$("demoExport").disabled=!n;
+  $("demoMore").hidden=n<=limit;
+  $("demoCount").textContent=n?"Showing "+Math.min(limit,n)+" of "+n+" rounds. Select an ID to see the taps.":
+    rounds.length?"No rounds match these filters.":"No shared rounds yet. Opt in before Quick Play or Human vs AI, then finish all 20 notes.";
+  $("demoRows").replaceChildren();
+  if(!rows.some(r=>r.round_id===selectedRound))closeRound();
+  for(const r of rows.slice(0,limit)){
+    const s=r.summary,b=document.createElement("button");
+    b.className="link";b.textContent=r.round_id.slice(0,8);
+    b.onclick=()=>openRound(r);
+    row("demoRows",[b,date(r),modeName[r.mode],s.hits+"/20",s.ai_hits==null?"—":s.ai_hits+"/20",
+      pct(s.cue),ms(s.motor),s.status,s.early,s.late,s.wrong,s.omitted]);
+    b.closest("tr").setAttribute("aria-selected",r.round_id===selectedRound);
+  }
+}
+function closeRound(){
+  selectedRound=null;$("demoDetail").hidden=true;$("demoNotes").replaceChildren();
+  document.querySelector('#demoRows [aria-selected=true]')?.removeAttribute("aria-selected");
+}
+async function openRound(r){
+  closeRound();selectedRound=r.round_id;message();
+  try{
+    const {notes}=await get("/"+r.round_id,"/research/showcase");
+    if(selectedRound!==r.round_id)return;
+    const lane=d=>d===1?"Right":d===-1?"Left":"—";
+    $("demoNotes").replaceChildren();
+    notes.forEach((t,i)=>row("demoNotes",[i+1,lane(t.target),lane(t.key),ms(t.offset),
+      !t.key?"No tap":t.key!==t.target?"Wrong key":t.offset< -50?"Early":t.offset>50?"Late":"Hit",lane(t.ai_key),ms(t.ai_offset)]));
+    $("demoDetail").hidden=false;
+    $("demoName").textContent=modeName[r.mode]+" · "+r.round_id.slice(0,8);
+    $("demoInfo").textContent=date(r)+" · "+r.summary.model+" · Consent "+r.consent;
+    showRounds();$("demoName").focus();$("demoDetail").scrollIntoView({block:"start"});
+  }catch(e){if(selectedRound===r.round_id){closeRound();message(e.message)}}
+}
+async function loadRounds(){
+  if(demoBusy||$("demo").hidden)return;
+  demoBusy=$("demoRefresh").disabled=true;
+  try{
+    const data=await get("","/research/showcase");
+    if($("demo").hidden)return;
+    clearTimeout(expiry);expiry=setTimeout(()=>location.reload(),(data.seconds_left+1)*1000);
+    if(JSON.stringify(data.rounds)!==JSON.stringify(rounds)||!rounds.length){
+      rounds=data.rounds;showRounds();
+    }
+    message();$("fresh").textContent="Updated "+new Date().toLocaleTimeString();
+  }catch(e){message(e.message);$("demoCount").textContent="Refresh failed. Results may be out of date."}
+  finally{demoBusy=$("demoRefresh").disabled=false}
+}
+$("demoRefresh").onclick=loadRounds;
+$("demoClose").onclick=closeRound;
+$("demoMore").onclick=()=>{limit+=50;showRounds()};
+$("demoSearch").oninput=$("demoMode").onchange=()=>{limit=50;showRounds()};
+$("demoExport").onclick=()=>csv("showcase-rounds.csv",filteredRounds().map(r=>({
+  round_id:r.round_id,created_at:r.created_at,mode:r.mode,consent:r.consent,hits:r.summary.hits,
+  hit_pct:r.summary.hits*5,ai_hits:r.summary.ai_hits,early:r.summary.early,late:r.summary.late,
+  wrong_lane:r.summary.wrong,omitted:r.summary.omitted,cue_pct:r.summary.cue,motor_sd_ms:r.summary.motor,
+  status:r.summary.status,model:r.summary.model})));
+function switchSection(){
+  const demo=location.hash==="#showcase";
+  $("studyTab").removeAttribute("aria-current");$("demoTab").removeAttribute("aria-current");
+  $(demo?"demoTab":"studyTab").setAttribute("aria-current","page");
+  $("overview").hidden=demo;$("demo").hidden=!demo;$("detail").hidden=true;current=null;
+  closeRound();message();$("fresh").textContent="";
+  if(demo)loadRounds();else refresh();
+}
+window.addEventListener("hashchange",switchSection);
 setInterval(()=>{if(!document.hidden)refresh()},60000);
-refresh();
+setInterval(()=>{if(!document.hidden)loadRounds()},10000);
+switchSection();
 </script>
 </html>

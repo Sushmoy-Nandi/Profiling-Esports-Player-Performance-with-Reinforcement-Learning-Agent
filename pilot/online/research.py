@@ -162,6 +162,24 @@ def ui_pilot(order: Literal["all", "A", "B"] = "all", frame: Literal["all", "fas
     return ui_summary(rows, frame)
 
 
+@router.get("/showcase")
+def showcase(deadline: int = Depends(require_access)):
+    with reader() as db:
+        rows = db.execute("""SELECT round_id, created_at, mode, consent, summary
+            FROM public.showcase_dashboard ORDER BY created_at DESC, round_id""").fetchall()
+    return {"rounds": rows, "seconds_left": max(0, int(deadline-time()))}
+
+
+@router.get("/showcase/{round_id}", dependencies=[Depends(require_access)])
+def showcase_detail(round_id: UUID):
+    with reader() as db:
+        row = db.execute("SELECT notes FROM public.showcase_dashboard WHERE round_id=%s",
+                         (round_id,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "Round no longer available.")
+    return row
+
+
 @router.get("/sessions")
 def sessions(deadline: int = Depends(require_access)):
     with reader() as db:

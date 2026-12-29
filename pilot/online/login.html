@@ -31,7 +31,7 @@ small{display:block;text-align:center;margin-top:20px;color:#5a697c}
 </svg></header>
 <form id="login" method="post" action="/research/login">
 <h1>Research dashboard</h1>
-<p>Sign in to review gameplay and model predictions from the two-lane timing study.</p>
+<p>Sign in to review the timing study or shared showcase rounds.</p>
 <label for="password">Researcher password</label>
 <input type="password" id="password" autocomplete="current-password" required autofocus>
 <div id="msg" role="alert"></div>
@@ -49,7 +49,7 @@ form.onsubmit=async e=>{
   try{
     const r=await fetch("/research/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:password.value})});
     password.value="";
-    if(r.ok){location.replace("/research");return}
+    if(r.ok){location.reload();return}
     msg.textContent=r.status===401?"Incorrect password. Try again.":"Sign-in unavailable. Try again later.";
   }catch{msg.textContent="Connection failed. Check your network and retry."}
   button.disabled=false;

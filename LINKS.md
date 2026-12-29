@@ -6,7 +6,7 @@
 
 | Open | What to try |
 | --- | --- |
-| [Rhythm Game AI · Showcase](https://rhythm-game-ai-sushmoy.vercel.app/showcase) | Play 20 notes, watch a trained Q-learning policy or challenge the agent. No study data is collected. |
+| [Rhythm Game AI · Showcase](https://rhythm-game-ai-sushmoy.vercel.app/showcase) | Play 20 notes or watch the agent. Sharing is optional for each human round and separate from research. |
 | [Streamlit · Same score, different players](https://same-score-different-players.streamlit.app/) | Open **Player profiles** to compare forecasts for two simulated players who both hit 69 of 100 notes. |
 | [Timing Lab · Beat Journey](https://two-lane-timing-pilot.vercel.app/) | Try the two-lane task with F and J on a desktop keyboard. Public practice keeps gameplay on the device. |
 | [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) | Play a shorter rhythm game with a keyboard or touch controls. Arcade scores stay on the device. |
@@ -64,6 +64,7 @@ These services require authorized access. Keep invitations, credentials and part
 | Service | Where to go |
 | --- | --- |
 | [Private research dashboard](https://two-lane-timing-pilot.vercel.app/research) | Review consent, manage invitations, inspect eligible sessions and monitor model versions. |
+| [Showcase Analytics](https://rhythm-game-ai-sushmoy.vercel.app/research#showcase) | Sign in to view shared classroom rounds, filter scores, inspect taps and export a CSV. |
 | [Common Journey study link](pilot/README.md#step-22--common-journey-link) | In the dashboard, go to **Participant invitations → Common Journey link → Copy link**. Share the current URL privately only after review and opening registration. |
 | [Individual invitations](pilot/README.md#invite-a-player) | Issue one private invitation per participant or create a device test link. |
 | [Vercel project](https://vercel.com/arise-59e8/two-lane-timing-pilot) | [Deployments](https://vercel.com/arise-59e8/two-lane-timing-pilot/deployments) · [Runtime logs](https://vercel.com/arise-59e8/two-lane-timing-pilot/logs) |

@@ -83,6 +83,13 @@ progress{display:block;accent-color:var(--mint);width:100%;height:8px;margin:14p
 .row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;color:var(--dim);font-size:15px}
 .row b{color:var(--ink);text-align:right}
 .row+.row{border-top:1px solid #ffffff10}
+.sharing{display:block;padding:12px 14px;border:1px solid var(--edge);border-radius:14px;background:#101327}
+.sharing label{display:flex;align-items:flex-start;gap:10px;font-weight:600;font-size:14px;cursor:pointer}
+.sharing input{accent-color:var(--mint);width:18px;height:18px;flex:none;margin:1px 0}
+.sharing small{display:block;margin:5px 0 0 28px;line-height:1.4}
+#saveNotice{margin-top:14px;color:var(--mint);font-size:14px}
+#saveNotice button{padding:5px 10px;margin:5px 0 0 6px}
+#shareAgain{margin-top:18px}
 details{margin:16px 0;color:var(--dim)}
 summary{cursor:pointer;color:var(--ink)}
 select{font:inherit;padding:6px 10px;background:var(--panel);color:var(--ink);border:1px solid var(--edge);border-radius:10px}
@@ -124,6 +131,10 @@ td:first-child,th:first-child{text-align:left}
 <div class="tag">20 notes &nbsp; / &nbsp; 25 seconds</div>
 <h1>Rhythm Game <span>AI</span></h1>
 <p>Hit the beat, watch a trained agent make decisions or challenge it on the same track.</p>
+<div id="shareBox" class="sharing" hidden>
+<label><input type="checkbox" id="share" autocomplete="off" aria-describedby="shareInfo">I’m 18+ and agree to share my next round.</label>
+<small id="shareInfo">Optional for Quick Play and Human vs AI. Finishing sends targets, taps, timing, scores and any profile estimate to the private class dashboard for 30 days. No training or study use. You can remove the round from the results screen.</small>
+</div>
 <button class="mode" data-mode="quick" style="--accent:var(--mint)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3L21 12 5 21Z"/></svg><span><strong>Quick Play</strong><small>Play a round and see your neural profile.</small></span></button>
 <button class="mode" data-mode="watch" style="--accent:#b6a4ff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="4"/><path d="M12 6V1M8 11v4m8-4v4"/></svg><span><strong>Watch AI Play</strong><small>Follow live Q-values, actions and rewards.</small></span></button>
 <button class="mode" data-mode="duel" style="--accent:var(--rose)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3l4 1 13 15-1 1L4 7zM21 3l-4 1-4 5m8-6-1 4-5 5M9 14l-5 5 1 1 6-5M3 14l7 7m4 0 7-7"/></svg><span><strong>Human vs AI</strong><small>Same 20 targets. Who lands more hits?</small></span></button>
@@ -144,6 +155,7 @@ td:first-child,th:first-child{text-align:left}
 <small>Green is a hit. Orange is a miss. Only the first tap counts.</small>
 </div>
 <div class="controls"><button id="pause">Pause</button><button class="back">End round</button></div>
+<small id="sharingStatus"></small>
 </section>
 <div id="stage">
 <svg id="land" viewBox="0 0 500 560" preserveAspectRatio="none" aria-hidden="true">
@@ -178,6 +190,8 @@ td:first-child,th:first-child{text-align:left}
 <section id="result" hidden>
 <div class="tag" id="resultTag"></div>
 <h2 id="headline" tabindex="-1"></h2>
+<div id="saveNotice" hidden><span id="saveStatus" role="status"></span>
+<button id="retrySave" hidden>Retry save</button><button id="removeSave" hidden>Remove saved round</button></div>
 <div id="recap"></div>
 <div id="inspect" hidden>
 <div class="line"><label for="pick">Inspect Q-values</label><select id="pick"></select></div>
@@ -185,9 +199,10 @@ td:first-child,th:first-child{text-align:left}
 <table><thead><tr><th>ms left</th><th>Votes</th><th>Wait</th><th>Left</th><th>Right</th><th>Action</th></tr></thead><tbody id="trace"></tbody></table>
 </div>
 <details><summary>Review all 20 notes</summary><div id="log"></div></details>
+<div id="shareAgain"></div>
 <div class="controls"><button id="again" class="primary">Play again</button><button class="back">Choose mode</button></div>
 </section>
-<footer><span>Local demo only. No scores or taps are uploaded.</span><a href="https://same-score-different-players.streamlit.app/" rel="noreferrer" target="_blank">Research dashboard ↗</a></footer>
+<footer><span id="privacy">Local demo only. No scores or taps are uploaded.</span><a href="https://same-score-different-players.streamlit.app/" rel="noreferrer" target="_blank">Research dashboard ↗</a></footer>
 </main>
 <script>
 "use strict";
@@ -252,7 +267,50 @@ function features(run){
 }
 
 let mode,targets,ai,human,index,origin,pausedAt,frame,phase="menu",lastStep;
+const canShare=location.protocol!=="file:" && !!window.crypto?.randomUUID;
+let round=null;
+if(canShare){
+  $("shareBox").hidden=false;
+  $("privacy").textContent="Private by default. Watch AI Play always stays on this device.";
+}
+function resetShare(){
+  round=null;
+  $("saveNotice").hidden=true;
+  $("share").checked=false;
+}
+async function submitRound(remove=false){
+  const current=round;
+  if(!current || current.busy)return;
+  current.busy=true;
+  $("saveNotice").hidden=false;
+  $("retrySave").hidden=$("removeSave").hidden=true;
+  $("saveStatus").textContent=remove?"Removing round…":"Saving to Showcase Analytics…";
+  try{
+    const response=await fetch(remove?"/api/showcase/remove":"/api/showcase",{
+      method:"POST",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(15000),
+      headers:{"Content-Type":"application/json","X-Showcase":remove?"remove":"share"},
+      body:JSON.stringify(remove?{receipt:current.data.receipt}:current.data)
+    });
+    if(!response.ok)throw Error();
+    const saved=remove?null:await response.json();
+    if(current!==round)return;
+    $("saveStatus").textContent=remove?"Removed from the dashboard.":
+      "Saved to Showcase Analytics · Round "+saved.round_id.slice(0,8);
+    $("removeSave").hidden=remove;
+    if(remove)round=null;
+  }catch{
+    if(current!==round)return;
+    $("saveStatus").textContent=remove?"Removal not confirmed. Try again.":"Save not confirmed. Retry without replaying.";
+    $("retrySave").hidden=remove;
+    $("removeSave").hidden=false;
+  }finally{current.busy=false}
+}
+$("retrySave").onclick=()=>submitRound();
+$("removeSave").onclick=()=>submitRound(true);
 function showMode(){
+  resetShare();
+  $("shareBox").hidden=!canShare;
+  $("menu").insertBefore($("shareBox"),document.querySelector(".mode"));
   cancelAnimationFrame(frame);
   phase="menu";
   $("layout").hidden=$("ghosts").hidden=$("menu").hidden=false;
@@ -269,6 +327,10 @@ function start(key){
   cancelAnimationFrame(frame);
   mode=key;
   const watch=mode==="watch";
+  const sharing=canShare && !watch && $("share").checked;
+  resetShare();
+  if(sharing)round={data:{receipt:crypto.randomUUID(),mode,consent:"showcase-v1"}};
+  $("sharingStatus").textContent=sharing?"Sharing on completion. End round to cancel.":"Local play · No upload";
   targets=Array.from({length:total},()=>Math.random()<.5?-1:1);
   ai=mode==="quick"?[]:targets.map(simulate);
   human=[];index=0;lastStep=null;
@@ -421,6 +483,18 @@ $("pick").onchange=inspect;
 function finish(){
   phase="result";$("layout").hidden=true;$("result").hidden=false;
   const watch=mode==="watch",duel=mode==="duel";
+  $("shareBox").hidden=watch||!canShare;
+  $("shareAgain").append($("shareBox"));
+  $("saveStatus").textContent="";
+  if(round){
+    round.data.notes=targets.map((target,i)=>({target,key:human[i].key,offset:human[i].offset,
+      ai_key:ai[i]?.key??null,ai_offset:ai[i]?.offset??null}));
+    submitRound();
+  }else if(!watch){
+    $("saveNotice").hidden=false;
+    $("removeSave").hidden=$("retrySave").hidden=true;
+    $("saveStatus").textContent="Local result · No upload";
+  }
   $("inspect").hidden=!watch;
   if(watch){
     $("pick").innerHTML=ai.map((a,i)=>'<option value="'+i+'">Note '+(i+1)+' · '+(a.hit?'Hit':'Miss')+'</option>').join("");

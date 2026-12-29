@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import certifi
+import numpy as np
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -18,13 +19,16 @@ from fastapi.exceptions import RequestValidationError
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field, UUID4
 
-from esports_profiling.rl.pilot_report import load_weights, score_session
+from esports_profiling.rl.pilot_report import estimate, load_weights, score_session
+from esports_profiling.rl.telemetry import events, timing
 from esports_profiling.rl.adapt import verify_version
 from retrain import scheduled, training_connection
 from research import router, require_access
 
 root = Path(__file__).parent
 model = load_weights(root / "weights.npz")
+short_model = json.loads((root / "showcase_model.json").read_text())
+short_model["state"] = {k: short_model.pop(k) for k in list(short_model) if "." in k}
 config = tomllib.loads((root / "rl.toml").read_text())
 conditions = config["pilot"]["conditions"]
 collection = config["collection"]
@@ -199,8 +203,81 @@ def arcade():
 def showcase():
     return HTMLResponse((root / "showcase.html").read_text(encoding="utf-8"), headers={
         "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                                   "connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                                   "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     })
+
+
+class ShowcaseNote(Record):
+    target: Literal[-1, 1]
+    key: Literal[-1, 0, 1]
+    offset: Annotated[float, Field(ge=-300, lt=200)] | None
+    ai_key: Literal[-1, 0, 1] | None
+    ai_offset: Annotated[float, Field(ge=-300, le=3000)] | None
+
+
+class ShowcaseReceipt(Record):
+    receipt: UUID4 = Field(strict=False)
+
+    def digest(self):
+        return hashlib.sha256(self.receipt.bytes).hexdigest()
+
+
+class ShowcaseRound(ShowcaseReceipt):
+    consent: Literal["showcase-v1"]
+    mode: Literal["quick", "duel"]
+    notes: list[ShowcaseNote] = Field(min_length=20, max_length=20)
+
+
+def showcase_summary(game):
+    for n in game.notes:
+        if ((n.key == 0) != (n.offset is None) or (game.mode == "duel") != (n.ai_key is not None)
+                or bool(n.ai_key) != (n.ai_offset is not None)):
+            raise HTTPException(422, "Invalid showcase tap.")
+    taps = [n for n in game.notes if n.key]
+    right = [n for n in taps if n.key == n.target]
+    result = dict(hits=sum(abs(n.offset) <= 50 for n in right),
+                  early=sum(n.offset < -50 for n in right), late=sum(n.offset > 50 for n in right),
+                  wrong=len(taps)-len(right), omitted=20-len(taps), ai_hits=None,
+                  cue=None, motor=None, status="Too few taps", model="showcase-20-v1")
+    if game.mode == "duel":
+        result["ai_hits"] = sum(n.ai_key == n.target and abs(n.ai_offset) <= 50 for n in game.notes)
+    if len(taps) >= 12:
+        offsets = np.array([[n.offset for n in game.notes]], dtype=float)
+        wrong = np.array([[n.key != n.target for n in game.notes]])
+        features = np.column_stack((events(offsets, wrong), timing(offsets)))
+        cue, motor = estimate(features, short_model)[0]
+        if 55 <= cue <= 95 and 10 <= motor <= 60:
+            result.update(cue=float(cue), motor=float(motor), status="Estimated")
+        else:
+            result["status"] = "Outside range"
+    return result
+
+
+@app.post("/api/showcase")
+def save_showcase(game: ShowcaseRound, request: Request):
+    if request.headers.get("X-Showcase") != "share":
+        raise HTTPException(403, "Use the showcase sharing control.")
+    result = showcase_summary(game)
+    try:
+        with connect() as db:
+            receipt = db.execute("SELECT public.save_showcase(%s,%s,%s,%s,%s)",
+                (game.digest(), game.consent, game.mode, Jsonb([n.model_dump() for n in game.notes]),
+                 Jsonb(result))).fetchone()[0]
+    except psycopg.Error as exc:
+        if exc.sqlstate == "P0527":
+            raise HTTPException(429, "Showcase full for today.") from exc
+        raise
+    if receipt is None:
+        raise HTTPException(409, "Receipt already used.")
+    return {"round_id": receipt}
+
+
+@app.post("/api/showcase/remove", status_code=204)
+def remove_showcase(data: ShowcaseReceipt, request: Request):
+    if request.headers.get("X-Showcase") != "remove":
+        raise HTTPException(403, "Use the showcase removal control.")
+    with connect() as db:
+        db.execute("SELECT public.remove_showcase(%s)", (data.digest(),))
 
 
 @app.post("/research/enrollment", dependencies=[Depends(require_access)])
@@ -460,6 +537,7 @@ def expire(authorization: str = Header("")):
     with connect() as db:
         db.execute("SELECT pg_advisory_xact_lock(230511)")
         db.execute("select public.expire_timing_sessions()")
+        db.execute("SELECT public.remove_showcase(NULL)")
     return {"ok": True}
 
 
