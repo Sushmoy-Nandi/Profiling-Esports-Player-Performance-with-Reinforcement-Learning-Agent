@@ -200,8 +200,10 @@ def arcade():
 
 
 @app.get("/showcase", response_class=HTMLResponse)
-def showcase():
-    return HTMLResponse((root / "showcase.html").read_text(encoding="utf-8"), headers={
+@app.get("/penalty", response_class=HTMLResponse)
+def showcase(request: Request):
+    route = request.scope["route"].path.lstrip("/")
+    return HTMLResponse((root / f"{route}.html").read_text(encoding="utf-8"), headers={
         "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                                    "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     })
@@ -224,6 +226,7 @@ class ShowcaseReceipt(Record):
 
 class ShowcaseRound(ShowcaseReceipt):
     consent: Literal["showcase-v1"]
+    game: Literal["rhythm", "penalty"] = "rhythm"
     mode: Literal["quick", "duel"]
     notes: list[ShowcaseNote] = Field(min_length=20, max_length=20)
 
@@ -235,7 +238,7 @@ def showcase_summary(game):
             raise HTTPException(422, "Invalid showcase tap.")
     taps = [n for n in game.notes if n.key]
     right = [n for n in taps if n.key == n.target]
-    result = dict(hits=sum(abs(n.offset) <= 50 for n in right),
+    result = dict(game=game.game, hits=sum(abs(n.offset) <= 50 for n in right),
                   early=sum(n.offset < -50 for n in right), late=sum(n.offset > 50 for n in right),
                   wrong=len(taps)-len(right), omitted=20-len(taps), ai_hits=None,
                   cue=None, motor=None, status="Too few taps", model="showcase-20-v1")

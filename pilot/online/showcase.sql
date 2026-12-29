@@ -24,7 +24,8 @@ BEGIN
     PERFORM pg_advisory_xact_lock(230527);
     SELECT * INTO saved FROM public.showcase_rounds WHERE receipt_hash = token_hash;
     IF FOUND THEN
-        IF saved.mode = game AND saved.notes = trials AND saved.consent = permission THEN
+        IF saved.mode = game AND saved.notes = trials AND saved.consent = permission
+           AND coalesce(saved.summary->>'game', 'rhythm') = coalesce(result->>'game', 'rhythm') THEN
             RETURN saved.round_id;
         END IF;
         RETURN NULL;

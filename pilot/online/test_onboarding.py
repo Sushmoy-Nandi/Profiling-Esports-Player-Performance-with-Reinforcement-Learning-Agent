@@ -368,7 +368,12 @@ def check_showcase(page):
     requests, errors = [], []
     page.on("pageerror", lambda error: errors.append(error))
     page.on("request", lambda req: requests.append(req.url))
-    page.route("**/*", lambda r: r.fulfill(path="build/online/showcase.html", content_type="text/html; charset=utf-8"))
+    def game_page(route):
+        filename = route.request.url.rsplit("/", 1)[-1]
+        route.fulfill(path=f"build/online/{filename}.html", content_type="text/html; charset=utf-8")
+
+    for game in ("showcase", "penalty"):
+        page.route("**/" + game, game_page)
     page.add_init_script("""let now=0;
         performance.now=()=>now;
         const raf=window.requestAnimationFrame.bind(window);
@@ -435,12 +440,57 @@ def check_showcase(page):
     page.click("#retrySave")
     page.get_by_text("Saved to Showcase Analytics", exact=False).wait_for()
     assert len(uploads) == 2 and uploads[0] == uploads[1]
-    assert uploads[0]["consent"] == "showcase-v1" and len(uploads[0]["notes"]) == 20
+    assert uploads[0]["game"] == "rhythm" and uploads[0]["consent"] == "showcase-v1" and len(uploads[0]["notes"]) == 20
     page.click("#removeSave")
     page.get_by_text("Removed from the dashboard.").wait_for()
     page.click("#again")
     page.evaluate("advance(25000)")
     assert len(uploads) == 2 and not errors, errors
+
+    page.click("#penaltyLink")
+    page.wait_for_url("**/penalty")
+    assert page.get_by_role("heading", name="Penalty Shootout").is_visible()
+    assert page.is_visible("#shareBox") and not page.is_checked("#share")
+    for mode in ("quick", "watch", "duel"):
+        page.click(f'[data-mode="{mode}"]')
+        page.evaluate("advance(950)")
+        if mode == "watch":
+            assert page.inner_text("#action").startswith("Q-values")
+        else:
+            page.tap(page.evaluate("targets[0]===1?'#right':'#left'"))
+            assert page.evaluate("human[0].hit")
+            assert page.locator("#keeper").get_attribute("data-dive") in {"left", "right"}
+            page.evaluate("""for(let i=1;i<20;i++){
+                advance(i*1250+950+(i-10)*7);
+                press(targets[i]);
+            }""")
+        page.evaluate("advance(25000)")
+        assert page.locator("#log tbody tr").count() == 20
+        if mode == "watch":
+            page.select_option("#pick", "19")
+            assert page.locator("#trace tr").count() == page.evaluate("ai[19].trace.length")
+        else:
+            assert "accuracy for penalty gameplay is unknown" in page.inner_text("#recap").lower()
+            assert page.inner_text("#saveStatus") == "Local result · No upload"
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.click("#result .back")
+    assert len(uploads) == 2
+    page.check("#share")
+    page.click('[data-mode="quick"]')
+    page.evaluate("""for(let i=0;i<20;i++){
+        advance(i*1250+950+(i-10)*7);
+        press(targets[i]);
+    }""")
+    page.evaluate("advance(25000)")
+    page.get_by_text("Saved to Showcase Analytics", exact=False).wait_for()
+    assert uploads[-1]["game"] == "penalty" and len(uploads[-1]["notes"]) == 20
+    assert not page.is_checked("#share")
+    page.click("#removeSave")
+    page.get_by_text("Removed from the dashboard.").wait_for()
+    page.click("#rhythmLink")
+    page.wait_for_url("**/showcase")
+    assert page.get_by_role("heading", name="Rhythm Game AI").is_visible()
+    assert len(uploads) == 3 and not errors, errors
 
 
 def check_documents(page):

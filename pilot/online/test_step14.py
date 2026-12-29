@@ -33,15 +33,23 @@ def check_showcase(db):
         record = client.post("/api/showcase", json=payload)
         assert record.status_code == 200, record.text
         assert client.post("/api/showcase", json=payload).json() == record.json()
+        assert client.post("/api/showcase", json={**payload, "game":"penalty"}).status_code == 409
         notes[0]["offset"] = 20
         assert client.post("/api/showcase", json=payload).status_code == 409
+        penalty = {**payload, "game":"penalty", "receipt":str(uuid4())}
+        record = client.post("/api/showcase", json=penalty)
+        assert record.status_code == 200, record.text
+        assert client.post("/api/showcase", json=penalty).json() == record.json()
         if os.environ.get("CI_POSTGRES"):
             db.execute("SET LOCAL ROLE pilot_reader")
-        saved, = db.execute("SELECT summary FROM public.showcase_dashboard").fetchall()
-        assert saved[0]["hits"] == 15 and saved[0]["ai_hits"] == 0
+        saved = {r[0]["game"]:r[0] for r in db.execute("SELECT summary FROM public.showcase_dashboard")}
+        assert saved["rhythm"]["hits"] == 15 and saved["rhythm"]["ai_hits"] == 0
+        assert saved["penalty"]["status"] == "Estimated" and saved["penalty"]["ai_hits"] == 0
         db.execute("RESET ROLE")
         assert db.execute("SELECT count(*) FROM public.pilot_sessions").fetchone()[0] == 0
         assert client.post("/api/showcase/remove", json=dict(receipt=receipt),
+                           headers={"X-Showcase":"remove"}).status_code == 204
+        assert client.post("/api/showcase/remove", json=dict(receipt=penalty["receipt"]),
                            headers={"X-Showcase":"remove"}).status_code == 204
         assert not db.execute("SELECT * FROM public.showcase_rounds").fetchall()
 

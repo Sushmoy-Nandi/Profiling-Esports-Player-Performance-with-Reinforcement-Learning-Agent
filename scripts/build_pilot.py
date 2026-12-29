@@ -40,8 +40,11 @@ assert "300,1" in q and "300,-1" in q
 showcase = Path("pilot/showcase.html").read_text(encoding="utf-8")
 network = Path("pilot/showcase_model.json").read_text()
 copyfile("pilot/showcase_model.json", out / "showcase_model.json")
-(out / "showcase.html").write_text(showcase.replace("@Q_TABLE@", json.dumps(q))
-    .replace("@NETWORK@", network), encoding="utf-8")
+showcase = showcase.replace("@Q_TABLE@", json.dumps(q)).replace("@NETWORK@", network)
+for route, game, title in (("showcase", "rhythm", "Rhythm Game AI"),
+                           ("penalty", "penalty", "Penalty Shootout")):
+    (out / f"{route}.html").write_text(
+        showcase.replace("@GAME@", game).replace("@TITLE@", title), encoding="utf-8")
 
 # The public pages and the review copies use the same bilingual text.
 template = Path("pilot/online/ethics.html").read_text(encoding="utf-8")

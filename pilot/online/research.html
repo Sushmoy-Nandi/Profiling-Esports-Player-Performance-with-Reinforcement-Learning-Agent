@@ -74,30 +74,32 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <div id="alert" role="alert" hidden></div>
 <section id="demo" hidden>
 <div class="row">
-<div><h1>Showcase Analytics</h1><p>Opted-in 20-note rounds from the last 30 days. Separate from research and model training.</p></div>
+<div><h1>Showcase Analytics</h1><p>Shared Rhythm and Penalty Shootout rounds from the last 30 days.</p></div>
 <div class="tools"><button id="demoRefresh">↻ Refresh</button><button id="demoExport" class="primary" disabled>Download CSV</button></div>
 </div>
 <div class="row sub"><span class="badge">Classroom demo only</span>
-<div class="tools"><a href="/showcase" rel="noreferrer" target="_blank">Open game ↗</a>
+<div class="tools"><a href="/showcase" rel="noreferrer" target="_blank">Play Rhythm ↗</a>
+<a href="/penalty" rel="noreferrer" target="_blank">Play Penalty ↗</a>
+<select id="demoGame" aria-label="Filter by game"><option value="">All games</option><option value="rhythm">Rhythm</option><option value="penalty">Penalty Shootout</option></select>
 <select id="demoMode" aria-label="Filter by game mode"><option value="">All modes</option><option value="quick">Quick Play</option><option value="duel">Human vs AI</option></select></div></div>
 <div class="grid stats" id="demoStats"></div>
 <div class="grid" id="demoCharts" hidden>
-<article><h2>Player outcomes</h2><p>Share of notes in the selected rounds</p><div id="demoBreakdown"></div></article>
+<article><h2>Player outcomes</h2><p>Share of attempts in the selected rounds</p><div id="demoBreakdown"></div></article>
 <article><h2>Human vs AI</h2><p id="demoDuels"></p><div id="demoRates"></div>
 <p>Players see the target directly. The AI receives noisy cues.</p></article>
 </div>
 <article class="sub">
 <div class="row"><h2>Round history</h2><input type="search" id="demoSearch" placeholder="Find a round ID" aria-label="Find a round ID"></div>
 <p id="demoCount" role="status">Loading rounds…</p>
-<div class="table" id="demoTable" hidden><table><thead><tr><th>Round ID</th><th>Local time</th><th>Mode</th><th>Hits</th><th>AI hits</th><th>Cue reliability</th><th>Motor SD</th><th>Profile</th><th>Early</th><th>Late</th><th>Wrong</th><th>Omitted</th></tr></thead><tbody id="demoRows"></tbody></table></div>
+<div class="table" id="demoTable" hidden><table><thead><tr><th>Round ID</th><th>Local time</th><th>Game</th><th>Mode</th><th>Hits / saves</th><th>AI hits / saves</th><th>Cue reliability</th><th>Motor SD</th><th>Profile</th><th>Early</th><th>Late</th><th>Wrong</th><th>Omitted</th></tr></thead><tbody id="demoRows"></tbody></table></div>
 <button class="sub" id="demoMore" hidden>Show more</button>
 </article>
 <article class="sub" id="demoDetail" hidden>
 <div class="row"><h2 id="demoName" tabindex="-1"></h2><button id="demoClose">Close</button></div>
 <p id="demoInfo"></p>
-<div class="table"><table><thead><tr><th>Note</th><th>Target</th><th>Key</th><th>Offset</th><th>Result</th><th>AI key</th><th>AI offset</th></tr></thead><tbody id="demoNotes"></tbody></table></div>
+<div class="table"><table><thead><tr><th>Attempt</th><th>Target</th><th>Key</th><th>Offset</th><th>Result</th><th>AI key</th><th>AI offset</th></tr></thead><tbody id="demoNotes"></tbody></table></div>
 </article>
-<footer>Each ID represents one round. The game never shares Watch AI Play. The 20-note model estimates are experimental and have only been tested on simulated players. Fewer than 12 taps or predictions outside the training range leave the estimates blank.</footer>
+<footer>Each ID represents one round. Shared rounds are for classroom demonstrations. Both games use the same model trained on simulated rhythm players. Penalty estimates are exploratory. Fewer than 12 responses or predictions outside the training range leave the estimates blank.</footer>
 </section>
 <section id="overview">
 <div class="row">
@@ -584,7 +586,10 @@ $("logout").onclick=async()=>{
 window.onpageshow=e=>{if(e.persisted)location.reload()};
 let rounds=[],selectedRound=null,demoBusy=false,limit=50;
 const modeName={quick:"Quick Play",duel:"Human vs AI"};
-const filteredRounds=()=>rounds.filter(r=>(!$("demoMode").value||r.mode===$("demoMode").value)
+const gameName={rhythm:"Rhythm",penalty:"Penalty Shootout"};
+const roundGame=r=>r.summary.game??"rhythm";
+const filteredRounds=()=>rounds.filter(r=>(!$("demoGame").value||roundGame(r)===$("demoGame").value)
+  && (!$("demoMode").value||r.mode===$("demoMode").value)
   && r.round_id.includes($("demoSearch").value.trim().toLowerCase()));
 function bar(id,label,value,ai=false){
   const div=document.createElement("div");
@@ -602,31 +607,31 @@ function showRounds(){
   const draws=duels.filter(r=>r.summary.hits===r.summary.ai_hits).length;
   const percent=(a,key)=>mean(a.map(r=>r.summary[key]))*5;
   cards("demoStats",[
-    ["Shared rounds",n,n*20+" notes"],
-    ["Player hit rate",n?pct(percent(rows,"hits")):"—","All selected notes"],
+    ["Shared rounds",n,n*20+" attempts"],
+    ["Player success rate",n?pct(percent(rows,"hits")):"—","All selected attempts"],
     ["Neural profiles",estimated,(n-estimated)+" estimates withheld"],
     ["Player wins",duels.length?wins+" / "+duels.length:"—","Head-to-head rounds"]]);
   $("demoCharts").hidden=!n;
   $("demoBreakdown").replaceChildren();$("demoRates").replaceChildren();
-  if(n)for(const [k,label] of Object.entries({hits:"Hit",early:"Early",late:"Late",wrong:"Wrong key",omitted:"No tap"}))
+  if(n)for(const [k,label] of Object.entries({hits:"Hit / save",early:"Early",late:"Late",wrong:"Wrong side",omitted:"No response"}))
     bar("demoBreakdown",label,percent(rows,k));
   $("demoDuels").textContent=duels.length?
-    wins+" player wins, "+(duels.length-wins-draws)+" AI wins and "+draws+" draws. Mean hit rates below.":"No duels in this selection.";
+    wins+" player wins, "+(duels.length-wins-draws)+" AI wins and "+draws+" draws.":"No duels in this selection.";
   if(duels.length){
     bar("demoRates","Player",percent(duels,"hits"));
     bar("demoRates","AI",percent(duels,"ai_hits"),true);
   }
   $("demoTable").hidden=$("demoExport").disabled=!n;
   $("demoMore").hidden=n<=limit;
-  $("demoCount").textContent=n?"Showing "+Math.min(limit,n)+" of "+n+" rounds. Select an ID to see the taps.":
-    rounds.length?"No rounds match these filters.":"No shared rounds yet. Opt in before Quick Play or Human vs AI, then finish all 20 notes.";
+  $("demoCount").textContent=n?"Showing "+Math.min(limit,n)+" of "+n+" rounds. Select an ID to see the attempts.":
+    rounds.length?"No rounds match these filters.":"No shared rounds yet. Opt in before Quick Play or Human vs AI, then finish the round.";
   $("demoRows").replaceChildren();
   if(!rows.some(r=>r.round_id===selectedRound))closeRound();
   for(const r of rows.slice(0,limit)){
     const s=r.summary,b=document.createElement("button");
     b.className="link";b.textContent=r.round_id.slice(0,8);
     b.onclick=()=>openRound(r);
-    row("demoRows",[b,date(r),modeName[r.mode],s.hits+"/20",s.ai_hits==null?"—":s.ai_hits+"/20",
+    row("demoRows",[b,date(r),gameName[roundGame(r)],modeName[r.mode],s.hits+"/20",s.ai_hits==null?"—":s.ai_hits+"/20",
       pct(s.cue),ms(s.motor),s.status,s.early,s.late,s.wrong,s.omitted]);
     b.closest("tr").setAttribute("aria-selected",r.round_id===selectedRound);
   }
@@ -645,7 +650,7 @@ async function openRound(r){
     notes.forEach((t,i)=>row("demoNotes",[i+1,lane(t.target),lane(t.key),ms(t.offset),
       !t.key?"No tap":t.key!==t.target?"Wrong key":t.offset< -50?"Early":t.offset>50?"Late":"Hit",lane(t.ai_key),ms(t.ai_offset)]));
     $("demoDetail").hidden=false;
-    $("demoName").textContent=modeName[r.mode]+" · "+r.round_id.slice(0,8);
+    $("demoName").textContent=gameName[roundGame(r)]+" · "+modeName[r.mode]+" · "+r.round_id.slice(0,8);
     $("demoInfo").textContent=date(r)+" · "+r.summary.model+" · Consent "+r.consent;
     showRounds();$("demoName").focus();$("demoDetail").scrollIntoView({block:"start"});
   }catch(e){if(selectedRound===r.round_id){closeRound();message(e.message)}}
@@ -667,9 +672,9 @@ async function loadRounds(){
 $("demoRefresh").onclick=loadRounds;
 $("demoClose").onclick=closeRound;
 $("demoMore").onclick=()=>{limit+=50;showRounds()};
-$("demoSearch").oninput=$("demoMode").onchange=()=>{limit=50;showRounds()};
+$("demoSearch").oninput=$("demoMode").onchange=$("demoGame").onchange=()=>{limit=50;showRounds()};
 $("demoExport").onclick=()=>csv("showcase-rounds.csv",filteredRounds().map(r=>({
-  round_id:r.round_id,created_at:r.created_at,mode:r.mode,consent:r.consent,hits:r.summary.hits,
+  round_id:r.round_id,created_at:r.created_at,game:roundGame(r),mode:r.mode,consent:r.consent,hits:r.summary.hits,
   hit_pct:r.summary.hits*5,ai_hits:r.summary.ai_hits,early:r.summary.early,late:r.summary.late,
   wrong_lane:r.summary.wrong,omitted:r.summary.omitted,cue_pct:r.summary.cue,motor_sd_ms:r.summary.motor,
   status:r.summary.status,model:r.summary.model})));

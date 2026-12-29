@@ -34,6 +34,14 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(main.app, headers={"Authorization": "Bearer test-key"})
 
+    def test_showcase_game_routes(self, connect):
+        for route, game in (("showcase", "rhythm"), ("penalty", "penalty")):
+            response = self.client.get(f"/{route}")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(f'data-game="{game}"', response.text)
+            self.assertIn("connect-src 'self'", response.headers["Content-Security-Policy"])
+        connect.assert_not_called()
+
     def test_public_study_documents(self, connect):
         for route in ("research-information", "consent", "privacy"):
             response = self.client.get(f"/{route}?lang=bn")
@@ -70,7 +78,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(send(game).status_code, 422)
         game["consent"] = "showcase-v1"
         self.assertEqual(self.client.post("/api/showcase", json=game).status_code, 403)
-        for patch in (dict(notes=notes[:-1]), dict(consent=False), dict(mode="watch"), dict(hits=20),
+        for patch in (dict(notes=notes[:-1]), dict(consent=False), dict(mode="watch"), dict(hits=20), dict(game="arcade"),
                       dict(mode="duel"), dict(notes=[dict(notes[0], key=0)]+notes[1:])):
             self.assertEqual(send({**game, **patch}).status_code, 422)
         connect.assert_not_called()
@@ -78,9 +86,14 @@ class ApiTests(unittest.TestCase):
         db.execute.return_value.fetchone.return_value = [uuid4()]
         self.assertEqual(send(game).status_code, 200)
         result = db.execute.call_args.args[1][-1].obj
+        self.assertEqual(result["game"], "rhythm")
         self.assertEqual(result["hits"], 15)
         self.assertAlmostEqual(result["cue"], 87.802, places=2)
         self.assertAlmostEqual(result["motor"], 47.498, places=2)
+        self.assertEqual(send({**game, "game": "penalty"}).status_code, 200)
+        result = db.execute.call_args.args[1][-1].obj
+        self.assertEqual(result["game"], "penalty")
+        self.assertAlmostEqual(result["cue"], 87.802, places=2)
         for n in notes[:9]:
             n.update(offset=None, key=0)
         self.assertEqual(send(game).status_code, 200)
