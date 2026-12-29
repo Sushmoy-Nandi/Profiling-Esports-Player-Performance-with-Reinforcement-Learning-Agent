@@ -29,6 +29,7 @@ root = Path(__file__).parent
 model = load_weights(root / "weights.npz")
 short_model = json.loads((root / "showcase_model.json").read_text())
 short_model["state"] = {k: short_model.pop(k) for k in list(short_model) if "." in k}
+showcase_policy = json.loads((root / "showcase_policy.json").read_text(encoding="utf-8"))
 config = tomllib.loads((root / "rl.toml").read_text())
 conditions = config["pilot"]["conditions"]
 collection = config["collection"]
@@ -224,11 +225,44 @@ class ShowcaseReceipt(Record):
         return hashlib.sha256(self.receipt.bytes).hexdigest()
 
 
-class ShowcaseRound(ShowcaseReceipt):
+class SharedShowcase(ShowcaseReceipt):
     consent: Literal["showcase-v1"]
     game: Literal["rhythm", "penalty"] = "rhythm"
+
+
+class ShowcaseRound(SharedShowcase):
     mode: Literal["quick", "duel"]
     notes: list[ShowcaseNote] = Field(min_length=20, max_length=20)
+
+
+class WatchNote(Record):
+    target: Literal[-1, 1]
+    ai_offset: Annotated[float, Field(ge=-300, le=3000)] | None
+    votes: list[Annotated[int, Field(ge=-18, le=18)]] = Field(min_length=1, max_length=18)
+
+
+class WatchRound(SharedShowcase):
+    mode: Literal["watch"]
+    notes: list[WatchNote] = Field(min_length=20, max_length=20)
+
+
+def watch_attempt(note: WatchNote):
+    trace, previous = [], 0
+    for t, evidence in zip(range(300, -50, -20), note.votes):
+        if abs(evidence - previous) != 1 or (trace and trace[-1]["choice"] != 0):
+            raise HTTPException(422, "Invalid AI cue sequence.")
+        values = showcase_policy.get(f"{t},{evidence}", [0, 0, 0])
+        trace.append(dict(t=t, evidence=evidence, q=values, choice=values.index(max(values))))
+        previous = evidence
+    choice = trace[-1]["choice"]
+    if choice:
+        if note.ai_offset is None or note.ai_offset + trace[-1]["t"] <= 0:
+            raise HTTPException(422, "Invalid AI response time.")
+    elif len(trace) != 18 or note.ai_offset is not None:
+        raise HTTPException(422, "Incomplete AI attempt.")
+    key = (0, -1, 1)[choice]
+    reward = int(key == note.target and abs(note.ai_offset) <= 50)
+    return dict(target=note.target, ai_key=key, ai_offset=note.ai_offset, trace=trace, reward=reward)
 
 
 def showcase_summary(game):
@@ -257,15 +291,20 @@ def showcase_summary(game):
 
 
 @app.post("/api/showcase")
-def save_showcase(game: ShowcaseRound, request: Request):
+def save_showcase(game: ShowcaseRound | WatchRound, request: Request):
     if request.headers.get("X-Showcase") != "share":
         raise HTTPException(403, "Use the showcase sharing control.")
-    result = showcase_summary(game)
+    if isinstance(game, WatchRound):
+        notes = [watch_attempt(note) for note in game.notes]
+        result = dict(game=game.game, ai_hits=sum(note["reward"] for note in notes),
+                      status="AI only", model="showcase-q-a7-v1")
+    else:
+        notes = [note.model_dump() for note in game.notes]
+        result = showcase_summary(game)
     try:
         with connect() as db:
             receipt = db.execute("SELECT public.save_showcase(%s,%s,%s,%s,%s)",
-                (game.digest(), game.consent, game.mode, Jsonb([n.model_dump() for n in game.notes]),
-                 Jsonb(result))).fetchone()[0]
+                (game.digest(), game.consent, game.mode, Jsonb(notes), Jsonb(result))).fetchone()[0]
     except psycopg.Error as exc:
         if exc.sqlstate == "P0527":
             raise HTTPException(429, "Showcase full for today.") from exc

@@ -37,10 +37,12 @@ with open("artifacts/checkpoints/rl_policies.csv", encoding="utf-8") as file:
 q = {f"{r['remaining_ms']},{r['evidence']}": [float(r["q_" + a]) for a in ("wait", "left", "right")]
      for r in agent}
 assert "300,1" in q and "300,-1" in q
+policy = json.dumps(q)
+(out / "showcase_policy.json").write_text(policy, encoding="utf-8")
 showcase = Path("pilot/showcase.html").read_text(encoding="utf-8")
 network = Path("pilot/showcase_model.json").read_text()
 copyfile("pilot/showcase_model.json", out / "showcase_model.json")
-showcase = showcase.replace("@Q_TABLE@", json.dumps(q)).replace("@NETWORK@", network)
+showcase = showcase.replace("@Q_TABLE@", policy).replace("@NETWORK@", network)
 for route, game, title in (("showcase", "rhythm", "Rhythm Game AI"),
                            ("penalty", "penalty", "Penalty Shootout")):
     (out / f"{route}.html").write_text(

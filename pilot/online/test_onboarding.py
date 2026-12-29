@@ -429,9 +429,9 @@ def check_showcase(page):
 
     page.route("**/api/showcase", save)
     page.route("**/api/showcase/remove", lambda r: r.fulfill(status=204))
-    page.check("#share")
     page.click('[data-mode="watch"]')
     page.evaluate("advance(25000)")
+    assert page.inner_text("#saveStatus").endswith("No upload")
     page.click("#result .back")
     assert not uploads and not page.is_checked("#share")
     page.check("#share")
@@ -487,10 +487,23 @@ def check_showcase(page):
     assert not page.is_checked("#share")
     page.click("#removeSave")
     page.get_by_text("Removed from the dashboard.").wait_for()
-    page.click("#rhythmLink")
-    page.wait_for_url("**/showcase")
+    for game in ("penalty", "rhythm"):
+        if game == "rhythm":
+            page.click("#rhythmLink")
+            page.wait_for_url("**/showcase")
+        else:
+            page.click("#result .back")
+        page.check("#share")
+        page.click('[data-mode="watch"]')
+        page.evaluate("advance(25000)")
+        page.get_by_text("Saved to Showcase Analytics", exact=False).wait_for()
+        assert uploads[-1]["game"] == game and uploads[-1]["mode"] == "watch"
+        assert len(uploads[-1]["notes"]) == 20 and "key" not in uploads[-1]["notes"][0]
+        assert uploads[-1]["notes"][0]["votes"] == page.evaluate("ai[0].trace.map(s=>s.evidence)")
+        assert not page.is_checked("#share")
+    page.click("#result .back")
     assert page.get_by_role("heading", name="Rhythm Game AI").is_visible()
-    assert len(uploads) == 3 and not errors, errors
+    assert len(uploads) == 5 and not errors, errors
 
 
 def check_documents(page):

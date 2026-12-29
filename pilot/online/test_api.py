@@ -101,6 +101,30 @@ class ApiTests(unittest.TestCase):
         db.execute.return_value.fetchone.return_value = [None]
         self.assertEqual(send(game).status_code, 409)
 
+    def test_watch_scores_the_policy_trace(self, connect):
+        votes = [1, 0, 1, 2, 1, 2, 3, 2, 3, 4, 5, 6]
+        note = dict(target=1, ai_offset=0, votes=votes)
+        game = dict(receipt=str(uuid4()), mode="watch", game="penalty", notes=[note]*20)
+        send = lambda data: self.client.post("/api/showcase", json=data, headers={"X-Showcase": "share"})
+        self.assertEqual(send(game).status_code, 422)
+        game["consent"] = "showcase-v1"
+        for attempt in (dict(note, votes=votes[:-1]), dict(note, votes=votes+[7]),
+                        dict(note, votes=[-2]), dict(note, ai_offset=None), dict(note, reward=1)):
+            self.assertEqual(send({**game, "notes": [attempt]*20}).status_code, 422)
+        connect.assert_not_called()
+        db = connect.return_value.__enter__.return_value
+        db.execute.return_value.fetchone.return_value = [uuid4()]
+        self.assertEqual(send(game).status_code, 200)
+        _, _, mode, attempts, result = db.execute.call_args.args[1]
+        self.assertEqual(mode, "watch")
+        self.assertEqual(result.obj["ai_hits"], 20)
+        self.assertNotIn("hits", result.obj)
+        saved = attempts.obj[0]
+        self.assertEqual((saved["reward"], saved["ai_key"]), (1, 1))
+        self.assertEqual(saved["trace"][0]["choice"], 0)
+        self.assertEqual(saved["trace"][-1]["q"], main.showcase_policy["80,6"])
+        self.assertEqual(saved["trace"][-1]["choice"], 2)
+
     def test_valid(self, connect):
         connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("legacy", None)] * 2
         for order in ("A", "B"):

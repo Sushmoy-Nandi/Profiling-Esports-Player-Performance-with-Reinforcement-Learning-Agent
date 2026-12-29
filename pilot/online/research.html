@@ -81,7 +81,7 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <div class="tools"><a href="/showcase" rel="noreferrer" target="_blank">Play Rhythm ↗</a>
 <a href="/penalty" rel="noreferrer" target="_blank">Play Penalty ↗</a>
 <select id="demoGame" aria-label="Filter by game"><option value="">All games</option><option value="rhythm">Rhythm</option><option value="penalty">Penalty Shootout</option></select>
-<select id="demoMode" aria-label="Filter by game mode"><option value="">All modes</option><option value="quick">Quick Play</option><option value="duel">Human vs AI</option></select></div></div>
+<select id="demoMode" aria-label="Filter by game mode"><option value="">All modes</option><option value="quick">Quick Play</option><option value="duel">Human vs AI</option><option value="watch">Watch AI Play</option></select></div></div>
 <div class="grid stats" id="demoStats"></div>
 <div class="grid" id="demoCharts" hidden>
 <article><h2>Player outcomes</h2><p>Share of attempts in the selected rounds</p><div id="demoBreakdown"></div></article>
@@ -97,7 +97,12 @@ details summary{cursor:pointer;font-weight:600;color:var(--teal)}
 <article class="sub" id="demoDetail" hidden>
 <div class="row"><h2 id="demoName" tabindex="-1"></h2><button id="demoClose">Close</button></div>
 <p id="demoInfo"></p>
-<div class="table"><table><thead><tr><th>Attempt</th><th>Target</th><th>Key</th><th>Offset</th><th>Result</th><th>AI key</th><th>AI offset</th></tr></thead><tbody id="demoNotes"></tbody></table></div>
+<div class="table" id="demoHumanNotes"><table><thead><tr><th>Attempt</th><th>Target</th><th>Key</th><th>Offset</th><th>Result</th><th>AI key</th><th>AI offset</th></tr></thead><tbody id="demoNotes"></tbody></table></div>
+<div id="demoWatch" hidden>
+<div class="tools"><label for="demoWatchPick">Inspect AI attempt</label><select id="demoWatchPick"></select></div>
+<p id="demoWatchInfo"></p>
+<div class="table"><table><thead><tr><th>ms left</th><th>Votes</th><th>Q · Wait</th><th>Q · Left</th><th>Q · Right</th><th>Action</th></tr></thead><tbody id="demoTrace"></tbody></table></div>
+</div>
 </article>
 <footer>Each ID represents one round. Shared rounds are for classroom demonstrations. Both games use the same model trained on simulated rhythm players. Penalty estimates are exploratory. Fewer than 12 responses or predictions outside the training range leave the estimates blank.</footer>
 </section>
@@ -585,8 +590,9 @@ $("logout").onclick=async()=>{
 };
 window.onpageshow=e=>{if(e.persisted)location.reload()};
 let rounds=[],selectedRound=null,demoBusy=false,limit=50;
-const modeName={quick:"Quick Play",duel:"Human vs AI"};
+const modeName={quick:"Quick Play",duel:"Human vs AI",watch:"Watch AI Play"};
 const gameName={rhythm:"Rhythm",penalty:"Penalty Shootout"};
+const aiActions=["Wait","Left","Right"];
 const roundGame=r=>r.summary.game??"rhythm";
 const filteredRounds=()=>rounds.filter(r=>(!$("demoGame").value||roundGame(r)===$("demoGame").value)
   && (!$("demoMode").value||r.mode===$("demoMode").value)
@@ -602,19 +608,20 @@ function bar(id,label,value,ai=false){
 }
 function showRounds(){
   const rows=filteredRounds(),n=rows.length,duels=rows.filter(r=>r.mode==="duel");
-  const estimated=rows.filter(r=>r.summary.status==="Estimated").length;
+  const players=rows.filter(r=>r.mode!=="watch"),watched=rows.filter(r=>r.mode==="watch");
+  const estimated=players.filter(r=>r.summary.status==="Estimated").length;
   const wins=duels.filter(r=>r.summary.hits>r.summary.ai_hits).length;
   const draws=duels.filter(r=>r.summary.hits===r.summary.ai_hits).length;
   const percent=(a,key)=>mean(a.map(r=>r.summary[key]))*5;
   cards("demoStats",[
     ["Shared rounds",n,n*20+" attempts"],
-    ["Player success rate",n?pct(percent(rows,"hits")):"—","All selected attempts"],
-    ["Neural profiles",estimated,(n-estimated)+" estimates withheld"],
-    ["Player wins",duels.length?wins+" / "+duels.length:"—","Head-to-head rounds"]]);
-  $("demoCharts").hidden=!n;
+    ["Player success rate",players.length?pct(percent(players,"hits")):"—","Rounds with human play"],
+    ["Neural profiles",estimated,(players.length-estimated)+" estimates withheld"],
+    ["Watch AI success rate",watched.length?pct(percent(watched,"ai_hits")):"—",watched.length+" AI-only rounds"]]);
+  $("demoCharts").hidden=!players.length;
   $("demoBreakdown").replaceChildren();$("demoRates").replaceChildren();
-  if(n)for(const [k,label] of Object.entries({hits:"Hit / save",early:"Early",late:"Late",wrong:"Wrong side",omitted:"No response"}))
-    bar("demoBreakdown",label,percent(rows,k));
+  if(players.length)for(const [k,label] of Object.entries({hits:"Hit / save",early:"Early",late:"Late",wrong:"Wrong side",omitted:"No response"}))
+    bar("demoBreakdown",label,percent(players,k));
   $("demoDuels").textContent=duels.length?
     wins+" player wins, "+(duels.length-wins-draws)+" AI wins and "+draws+" draws.":"No duels in this selection.";
   if(duels.length){
@@ -624,20 +631,21 @@ function showRounds(){
   $("demoTable").hidden=$("demoExport").disabled=!n;
   $("demoMore").hidden=n<=limit;
   $("demoCount").textContent=n?"Showing "+Math.min(limit,n)+" of "+n+" rounds. Select an ID to see the attempts.":
-    rounds.length?"No rounds match these filters.":"No shared rounds yet. Opt in before Quick Play or Human vs AI, then finish the round.";
+    rounds.length?"No rounds match these filters.":"No shared rounds yet. Opt in, then finish a Showcase round.";
   $("demoRows").replaceChildren();
   if(!rows.some(r=>r.round_id===selectedRound))closeRound();
   for(const r of rows.slice(0,limit)){
     const s=r.summary,b=document.createElement("button");
     b.className="link";b.textContent=r.round_id.slice(0,8);
     b.onclick=()=>openRound(r);
-    row("demoRows",[b,date(r),gameName[roundGame(r)],modeName[r.mode],s.hits+"/20",s.ai_hits==null?"—":s.ai_hits+"/20",
-      pct(s.cue),ms(s.motor),s.status,s.early,s.late,s.wrong,s.omitted]);
+    row("demoRows",[b,date(r),gameName[roundGame(r)],modeName[r.mode],s.hits==null?"—":s.hits+"/20",s.ai_hits==null?"—":s.ai_hits+"/20",
+      pct(s.cue),ms(s.motor),s.status,s.early??"—",s.late??"—",s.wrong??"—",s.omitted??"—"]);
     b.closest("tr").setAttribute("aria-selected",r.round_id===selectedRound);
   }
 }
 function closeRound(){
   selectedRound=null;$("demoDetail").hidden=true;$("demoNotes").replaceChildren();
+  $("demoWatchPick").onchange=null;
   document.querySelector('#demoRows [aria-selected=true]')?.removeAttribute("aria-selected");
 }
 async function openRound(r){
@@ -646,12 +654,29 @@ async function openRound(r){
     const {notes}=await get("/"+r.round_id,"/research/showcase");
     if(selectedRound!==r.round_id)return;
     const lane=d=>d===1?"Right":d===-1?"Left":"—";
-    $("demoNotes").replaceChildren();
-    notes.forEach((t,i)=>row("demoNotes",[i+1,lane(t.target),lane(t.key),ms(t.offset),
-      !t.key?"No tap":t.key!==t.target?"Wrong key":t.offset< -50?"Early":t.offset>50?"Late":"Hit",lane(t.ai_key),ms(t.ai_offset)]));
+    const watch=r.mode==="watch";
+    $("demoHumanNotes").hidden=watch;
+    $("demoWatch").hidden=!watch;
+    if(watch){
+      const pick=$("demoWatchPick"), label=roundGame(r)==="penalty"?"Shot":"Note";
+      pick.replaceChildren(...notes.map((t,i)=>new Option(label+" "+(i+1)+" · Reward "+t.reward,i)));
+      pick.onchange=()=>{
+        const attempt=notes[Number(pick.value)];
+        $("demoWatchInfo").textContent="Target "+lane(attempt.target)+" · "+
+          (attempt.ai_key?lane(attempt.ai_key)+" at "+ms(attempt.ai_offset):"No press")+" · Reward "+attempt.reward;
+        $("demoTrace").replaceChildren();
+        for(const step of attempt.trace)
+          row("demoTrace",[step.t,step.evidence,...step.q.map(q=>q.toFixed(3)),aiActions[step.choice]]);
+      };
+      pick.onchange();
+    }else{
+      notes.forEach((t,i)=>row("demoNotes",[i+1,lane(t.target),lane(t.key),ms(t.offset),
+        !t.key?"No tap":t.key!==t.target?"Wrong key":t.offset< -50?"Early":t.offset>50?"Late":"Hit",lane(t.ai_key),ms(t.ai_offset)]));
+    }
     $("demoDetail").hidden=false;
     $("demoName").textContent=gameName[roundGame(r)]+" · "+modeName[r.mode]+" · "+r.round_id.slice(0,8);
-    $("demoInfo").textContent=date(r)+" · "+r.summary.model+" · Consent "+r.consent;
+    $("demoInfo").textContent=date(r)+" · "+r.summary.model+" · Consent "+r.consent+
+      (watch?" · AI score "+r.summary.ai_hits+"/20":"");
     showRounds();$("demoName").focus();$("demoDetail").scrollIntoView({block:"start"});
   }catch(e){if(selectedRound===r.round_id){closeRound();message(e.message)}}
 }
@@ -675,7 +700,7 @@ $("demoMore").onclick=()=>{limit+=50;showRounds()};
 $("demoSearch").oninput=$("demoMode").onchange=$("demoGame").onchange=()=>{limit=50;showRounds()};
 $("demoExport").onclick=()=>csv("showcase-rounds.csv",filteredRounds().map(r=>({
   round_id:r.round_id,created_at:r.created_at,game:roundGame(r),mode:r.mode,consent:r.consent,hits:r.summary.hits,
-  hit_pct:r.summary.hits*5,ai_hits:r.summary.ai_hits,early:r.summary.early,late:r.summary.late,
+  hit_pct:r.summary.hits==null?null:r.summary.hits*5,ai_hits:r.summary.ai_hits,early:r.summary.early,late:r.summary.late,
   wrong_lane:r.summary.wrong,omitted:r.summary.omitted,cue_pct:r.summary.cue,motor_sd_ms:r.summary.motor,
   status:r.summary.status,model:r.summary.model})));
 function switchSection(){

@@ -4,10 +4,12 @@ CREATE TABLE IF NOT EXISTS public.showcase_rounds (
     receipt_hash text UNIQUE NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     consent text NOT NULL CHECK (consent = 'showcase-v1'),
-    mode text NOT NULL CHECK (mode IN ('quick','duel')),
+    mode text NOT NULL,
     notes jsonb NOT NULL CHECK (jsonb_typeof(notes) = 'array' AND jsonb_array_length(notes) = 20),
     summary jsonb NOT NULL CHECK (jsonb_typeof(summary) = 'object')
 );
+ALTER TABLE public.showcase_rounds DROP CONSTRAINT IF EXISTS showcase_rounds_mode_check;
+ALTER TABLE public.showcase_rounds ADD CONSTRAINT showcase_rounds_mode_check CHECK (mode IN ('quick','duel','watch'));
 CREATE INDEX IF NOT EXISTS showcase_recent ON public.showcase_rounds (created_at DESC);
 REVOKE ALL ON public.showcase_rounds FROM PUBLIC, pilot_reader, pilot_writer, pilot_trainer;
 CREATE OR REPLACE VIEW public.showcase_dashboard AS

@@ -159,7 +159,7 @@ td:first-child,th:first-child{text-align:left}
 <p class="penalty-only">Save 20 shots as goalkeeper. Dive when the ball reaches the goal line, or watch an AI keeper decide when to commit.</p>
 <div id="shareBox" class="sharing" hidden>
 <label><input type="checkbox" id="share" autocomplete="off" aria-describedby="shareInfo">I’m 18+ and agree to share my next round.</label>
-<small id="shareInfo">Optional for Quick Play and Human vs AI. Finishing sends targets, taps, timing, scores and any profile estimate to the private class dashboard for 30 days. No training or study use. You can remove the round from the results screen.</small>
+<small id="shareInfo">Optional for all modes. Watch AI Play shares the AI score, decisions and rewards. Other modes share taps, timing, scores and any profile estimate. Shared rounds stay in the private class dashboard for 30 days. You can remove a round from its results screen.</small>
 </div>
 <button class="mode" data-mode="quick" style="--accent:var(--mint)"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3L21 12 5 21Z"/></svg><span><strong>Quick Play</strong><small>Play a round and see your neural profile.</small></span></button>
 <button class="mode" data-mode="watch" style="--accent:#b6a4ff"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="14" rx="4"/><path d="M12 6V1M8 11v4m8-4v4"/></svg><span><strong>Watch AI Play</strong><small>Follow live Q-values, actions and rewards.</small></span></button>
@@ -316,7 +316,7 @@ const canShare=location.protocol!=="file:" && !!window.crypto?.randomUUID;
 let round=null;
 if(canShare){
   $("shareBox").hidden=false;
-  $("privacy").textContent="Private by default. Watch AI Play always stays on this device.";
+  $("privacy").textContent="Sharing is off by default. Shared rounds are for classroom demonstrations.";
 }
 function resetShare(){
   round=null;
@@ -375,7 +375,7 @@ function start(key){
   cancelAnimationFrame(frame);
   mode=key;
   const watch=mode==="watch";
-  const sharing=canShare && !watch && $("share").checked;
+  const sharing=canShare && $("share").checked;
   resetShare();
   if(sharing)round={data:{receipt:crypto.randomUUID(),game:penalty?"penalty":"rhythm",mode,consent:"showcase-v1"}};
   $("sharingStatus").textContent=sharing?"Sharing on completion. End round to cancel.":"Local play · No upload";
@@ -551,14 +551,16 @@ $("pick").onchange=inspect;
 function finish(){
   phase="result";$("layout").hidden=true;$("result").hidden=false;
   const watch=mode==="watch",duel=mode==="duel";
-  $("shareBox").hidden=watch||!canShare;
+  $("shareBox").hidden=!canShare;
   $("shareAgain").append($("shareBox"));
   $("saveStatus").textContent="";
   if(round){
-    round.data.notes=targets.map((target,i)=>({target,key:human[i].key,offset:human[i].offset,
+    round.data.notes=watch?ai.map((attempt,i)=>({target:targets[i],ai_offset:attempt.offset,
+      votes:attempt.trace.map(step=>step.evidence)})):
+      targets.map((target,i)=>({target,key:human[i].key,offset:human[i].offset,
       ai_key:ai[i]?.key??null,ai_offset:ai[i]?.offset??null}));
     submitRound();
-  }else if(!watch){
+  }else{
     $("saveNotice").hidden=false;
     $("removeSave").hidden=$("retrySave").hidden=true;
     $("saveStatus").textContent="Local result · No upload";
