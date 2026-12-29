@@ -244,7 +244,7 @@ Treat inferred values as effective task parameters, including attention, strateg
 
 ## Classroom showcase
 
-[Open the showcase](https://two-lane-timing-pilot.vercel.app/showcase) on desktop or mobile. Each round takes 25 seconds after the countdown. Press F or J, or tap the pads when the note crosses a ring. Escape or loss of focus pauses the game. The page makes no study requests. For offline use, open the staged `build/online/showcase.html` directly in a browser.
+[Open the showcase](https://rhythm-game-ai-sushmoy.vercel.app/showcase) on desktop or mobile. Each round takes 25 seconds after the countdown. Press F or J, or tap the pads when the note crosses a ring. Escape or loss of focus pauses the game. The page makes no study requests. For offline use, open the staged `build/online/showcase.html` directly in a browser.
 
 - **Quick Play** scores the first tap after the lane appears. The preview is 300 ms and the hit window is ±50 ms. The profile is an exploratory estimate from a separate network. Fewer than 12 taps suppress the estimate. Predictions outside the training range show observed statistics instead. Practice tips use error counts.
 - **Watch AI Play** replays fresh simulations at one third speed. The agent uses the saved Q-table for profile A, seed 7, with 65% cue reliability and log-normal motor delay (mean 100 ms, SD 12 ms). After the round, choose any note to review the votes, Q-values and selected actions.
