@@ -364,6 +364,57 @@ def check_arcade(page):
     assert requests == ["https://pilot.invalid/arcade"] and not errors, (requests, errors)
 
 
+def check_showcase(page):
+    requests, errors = [], []
+    page.on("pageerror", lambda error: errors.append(error))
+    page.on("request", lambda req: requests.append(req.url))
+    page.route("**/*", lambda r: r.fulfill(path="build/online/showcase.html", content_type="text/html; charset=utf-8"))
+    page.add_init_script("""let now=0;
+        performance.now=()=>now;
+        const raf=window.requestAnimationFrame.bind(window);
+        window.requestAnimationFrame=fn=>fn.name==="loop"?123:raf(fn);
+        window.advance=ms=>{now=origin+ms;loop(now)};""")
+    page.goto("https://pilot.invalid/showcase")
+    assert page.evaluate("predict(net.example).every((v,i)=>Math.abs(v-net.expected[i])<1e-4)")
+    for mode in ("quick", "watch", "duel"):
+        page.click(f'[data-mode="{mode}"]')
+        page.evaluate("advance(800)")
+        if mode == "watch":
+            assert page.inner_text("#action").startswith("Q-values")
+            assert page.evaluate("ai.every(a=>a.trace.every(s=>s.choice===s.q.indexOf(Math.max(...s.q))))")
+            page.keyboard.press("f")
+            assert page.evaluate("human.length") == 0
+        else:
+            page.keyboard.press("Escape")
+            assert page.is_visible("#resume")
+            page.click("#resume")
+            page.evaluate("advance(950)")
+            page.tap(page.evaluate("targets[0]===1?'#right':'#left'"))
+            page.keyboard.press("f")
+            assert page.evaluate("human.length===1 && human[0].hit")
+            page.evaluate("""for(let i=1;i<20;i++){
+                advance(i*1250+950+(i-10)*7);
+                press(targets[i]);
+            }""")
+        page.evaluate("advance(25000)")
+        assert page.is_visible("#result") and page.locator("#log tbody tr").count() == 20
+        if mode == "watch":
+            page.select_option("#pick", "19")
+            assert page.locator("#trace tr").count() == page.evaluate("ai[19].trace.length")
+        else:
+            assert "Cue reliability" in page.inner_text("#recap")
+            assert page.evaluate("hits(human)") == 16
+            if mode == "duel":
+                assert page.inner_text("#headline").endswith(page.evaluate("'16 : '+hits(ai)"))
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        page.click("#again")
+        page.evaluate("advance(25000)")
+        if mode != "watch":
+            assert "Too few presses" in page.inner_text("#recap")
+        page.click("#result .back")
+    assert requests == ["https://pilot.invalid/showcase"] and not errors, (requests, errors)
+
+
 def check_documents(page):
     page.set_default_timeout(5000)
     page.route("**/*", lambda r: r.fulfill(path="build/online/" + r.request.url.split("/")[-1].split("?")[0]
@@ -388,5 +439,6 @@ if __name__ == "__main__":
         check_documents(browser.new_page(viewport={"width": 320, "height": 700}))
         check(browser.new_page())
         check_arcade(browser.new_page(has_touch=True, viewport={"width": 320, "height": 700}))
+        check_showcase(browser.new_page(has_touch=True, viewport={"width": 320, "height": 700}))
         browser.close()
     print("Study parity for both orders, consent, milestones, exports and isolated Arcade controls passed.")

@@ -54,6 +54,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/session", json={"mode": "arcade", "score": 500}).status_code, 422)
         connect.assert_not_called()
 
+    def test_showcase_runs_without_study_access(self, connect):
+        response = self.client.get("/showcase")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("connect-src 'none'", response.headers["content-security-policy"])
+        for token in ("/api/", "@Q_TABLE@", "@NETWORK@"):
+            self.assertNotIn(token, response.text)
+        self.assertEqual(self.client.post("/showcase").status_code, 405)
+        connect.assert_not_called()
+
     def test_valid(self, connect):
         connect.return_value.__enter__.return_value.execute.return_value.fetchone.side_effect = [(0, "v1-100-timing", None, None, None), ("legacy", None)] * 2
         for order in ("A", "B"):

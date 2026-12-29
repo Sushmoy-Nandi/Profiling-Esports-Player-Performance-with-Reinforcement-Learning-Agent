@@ -195,6 +195,14 @@ def arcade():
     return (root / "arcade.html").read_text(encoding="utf-8")
 
 
+@app.get("/showcase", response_class=HTMLResponse)
+def showcase():
+    return HTMLResponse((root / "showcase.html").read_text(encoding="utf-8"), headers={
+        "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                                   "connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    })
+
+
 @app.post("/research/enrollment", dependencies=[Depends(require_access)])
 def enrollment(data: Enrollment, request: Request):
     if request.headers.get("x-pilot-action") != "enrollment":

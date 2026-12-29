@@ -30,6 +30,19 @@ for path in ("pilot/online/main.py", "pilot/online/retrain.py", "pilot/online/re
              "configs/rl.toml", "pilot/index.html", "pilot/arcade.html"):
     copyfile(path, out / Path(path).name)
 
+# The showcase runs entirely in the browser, independently of the study model.
+with open("artifacts/checkpoints/rl_policies.csv", encoding="utf-8") as file:
+    agent = [row for row in csv.DictReader(file) if row["profile"] == "A"
+             and row["seed"] == "7" and row["window_ms"] == "50"]
+q = {f"{r['remaining_ms']},{r['evidence']}": [float(r["q_" + a]) for a in ("wait", "left", "right")]
+     for r in agent}
+assert "300,1" in q and "300,-1" in q
+showcase = Path("pilot/showcase.html").read_text(encoding="utf-8")
+network = Path("pilot/showcase_model.json").read_text()
+json.loads(network)
+(out / "showcase.html").write_text(showcase.replace("@Q_TABLE@", json.dumps(q))
+    .replace("@NETWORK@", network), encoding="utf-8")
+
 # The public pages and the review copies use the same bilingual text.
 template = Path("pilot/online/ethics.html").read_text(encoding="utf-8")
 for route, document in (("research-information", "participant_information"),

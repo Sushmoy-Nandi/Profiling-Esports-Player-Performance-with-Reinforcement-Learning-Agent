@@ -6,6 +6,7 @@
 
 | Open | What to try |
 | --- | --- |
+| [Rhythm Game AI · Showcase](https://two-lane-timing-pilot.vercel.app/showcase) | Play 20 notes, watch a trained Q-learning policy or challenge the agent. No study data is collected. |
 | [Streamlit · Same score, different players](https://same-score-different-players.streamlit.app/) | Open **Player profiles** to compare forecasts for two simulated players who both hit 69 of 100 notes. |
 | [Timing Lab · Beat Journey](https://two-lane-timing-pilot.vercel.app/) | Try the two-lane task with F and J on a desktop keyboard. Public practice keeps gameplay on the device. |
 | [Night Rush Arcade](https://two-lane-timing-pilot.vercel.app/arcade) | Play a shorter rhythm game with a keyboard or touch controls. Arcade scores stay on the device. |

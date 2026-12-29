@@ -4,6 +4,8 @@ Two players hit 69 of 100 notes. Would they both benefit more from seeing the ne
 
 [**Try the Streamlit demo**](https://same-score-different-players.streamlit.app/) · [**Play the two-lane task**](https://two-lane-timing-pilot.vercel.app/) · [**Explore the notebooks**](notebooks/) · [**Browse all project links**](LINKS.md)
 
+For a short demonstration, open [Rhythm Game AI](https://two-lane-timing-pilot.vercel.app/showcase). Play 20 notes, inspect a Q-learning agent's decisions or challenge it on the same targets. This separate [classroom demo](pilot/README.md#classroom-showcase) runs in the browser without uploading scores.
+
 In **Player profiles**, switch from **Score only** to **Timing and error types**. With score alone, both simulated players get identical forecasts. With timing data, the model predicts different benefits for each player. In fresh trials, player 100 benefited more from an earlier cue, while player 106 had a near tie.
 
 The profiler predicted the larger benefit or a tie in **78.54%** of held-out Q-learning runs. Score alone achieved **41.25%**. The agents practiced both conditions. These results describe simulated gameplay. Human validation is pending.
